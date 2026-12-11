@@ -8,6 +8,7 @@ public class StudentProfile {
     private String fullName;
     private String gender;
     private LocalDate dob;
+    private String role;
     private String studentCode;
     private String faculty;
     private String major;
@@ -16,11 +17,12 @@ public class StudentProfile {
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
 
-    public StudentProfile(Long userId, String fullName, String gender, LocalDate dob, String studentCode, String faculty, String major, String phone, String bio, LocalDateTime createdAt, LocalDateTime updatedAt) {
+    public StudentProfile(Long userId, String fullName, String gender, LocalDate dob, String role, String studentCode, String faculty, String major, String phone, String bio, LocalDateTime createdAt, LocalDateTime updatedAt) {
         this.userId = userId;
         this.fullName = fullName;
         this.gender = gender;
         this.dob = dob;
+        this.role = role;
         this.studentCode = studentCode;
         this.faculty = faculty;
         this.major = major;
@@ -30,11 +32,12 @@ public class StudentProfile {
         this.updatedAt = updatedAt;
     }
 
-    public StudentProfile(Long userId, String fullName, String gender, LocalDate dob, String studentCode, String faculty, String major, String phone, String bio) {
+    public StudentProfile(Long userId, String fullName, String gender, LocalDate dob, String role, String studentCode, String faculty, String major, String phone, String bio) {
         this.userId = userId;
         this.fullName = fullName;
         this.gender = gender;
         this.dob = dob;
+        this.role = "student";
         this.studentCode = studentCode;
         this.faculty = faculty;
         this.major = major;
@@ -72,6 +75,10 @@ public class StudentProfile {
 
     public void setDob(LocalDate dob) {
         this.dob = dob;
+    }
+
+    public String getRole() {
+        return role;
     }
 
     public String getStudentCode() {

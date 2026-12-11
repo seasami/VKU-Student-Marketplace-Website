@@ -8,17 +8,19 @@ public class AdminProfile {
     private String fullName;
     private String gender;
     private LocalDate dob;
+    private String role;
     private String adminCode;
     private String department;
     private String phone;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
 
-    public AdminProfile(Long userId, String fullName, String gender, LocalDate dob, String adminCode, String department, String phone, LocalDateTime createdAt, LocalDateTime updatedAt) {
+    public AdminProfile(Long userId, String fullName, String gender, LocalDate dob, String role, String adminCode, String department, String phone, LocalDateTime createdAt, LocalDateTime updatedAt) {
         this.userId = userId;
         this.fullName = fullName;
         this.gender = gender;
         this.dob = dob;
+        this.role = role;
         this.adminCode = adminCode;
         this.department = department;
         this.phone = phone;
@@ -31,6 +33,7 @@ public class AdminProfile {
         this.fullName = fullName;
         this.gender = gender;
         this.dob = dob;
+        this.role = "admin";
         this.adminCode = adminCode;
         this.department = department;
         this.phone = phone;
@@ -66,6 +69,10 @@ public class AdminProfile {
 
     public void setDob(LocalDate dob) {
         this.dob = dob;
+    }
+
+    public String getRole() {
+        return role;
     }
 
     public String getAdminCode() {
