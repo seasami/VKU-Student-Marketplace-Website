@@ -3,48 +3,23 @@ package models;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 
-public class AdminProfile {
-    private Long userId;
+public class Admin extends User {
     private String fullName;
     private String gender;
     private LocalDate dob;
-    private String role;
     private String adminCode;
     private String department;
     private String phone;
-    private LocalDateTime createdAt;
-    private LocalDateTime updatedAt;
 
-    public AdminProfile(Long userId, String fullName, String gender, LocalDate dob, String role, String adminCode, String department, String phone, LocalDateTime createdAt, LocalDateTime updatedAt) {
-        this.userId = userId;
+    public Admin(Long userId, String username, String email, String passwordHash, String role, String status, LocalDateTime createdAt, LocalDateTime updatedAt,
+                        String fullName, String gender, LocalDate dob, String adminCode, String department, String phone) {
+        super(userId, username, email, passwordHash, role, status, createdAt, updatedAt);
         this.fullName = fullName;
         this.gender = gender;
         this.dob = dob;
-        this.role = role;
         this.adminCode = adminCode;
         this.department = department;
         this.phone = phone;
-        this.createdAt = createdAt;
-        this.updatedAt = updatedAt;
-    }
-
-    public AdminProfile(Long userId, String fullName, String gender, LocalDate dob, String adminCode, String department, String phone) {
-        this.userId = userId;
-        this.fullName = fullName;
-        this.gender = gender;
-        this.dob = dob;
-        this.role = "admin";
-        this.adminCode = adminCode;
-        this.department = department;
-        this.phone = phone;
-    }
-
-    public Long getUserId() {
-        return userId;
-    }
-
-    public void setUserId(Long userId) {
-        this.userId = userId;
     }
 
     public String getFullName() {
@@ -71,10 +46,6 @@ public class AdminProfile {
         this.dob = dob;
     }
 
-    public String getRole() {
-        return role;
-    }
-
     public String getAdminCode() {
         return adminCode;
     }
@@ -97,13 +68,5 @@ public class AdminProfile {
 
     public void setPhone(String phone) {
         this.phone = phone;
-    }
-
-    public LocalDateTime getCreatedAt() {
-        return createdAt;
-    }
-
-    public LocalDateTime getUpdatedAt() {
-        return updatedAt;
     }
 }

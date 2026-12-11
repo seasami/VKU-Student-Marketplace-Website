@@ -3,54 +3,27 @@ package models;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 
-public class StudentProfile {
-    private Long userId;
+public class Student extends User {
     private String fullName;
     private String gender;
     private LocalDate dob;
-    private String role;
     private String studentCode;
     private String faculty;
     private String major;
     private String phone;
     private String bio;
-    private LocalDateTime createdAt;
-    private LocalDateTime updatedAt;
 
-    public StudentProfile(Long userId, String fullName, String gender, LocalDate dob, String role, String studentCode, String faculty, String major, String phone, String bio, LocalDateTime createdAt, LocalDateTime updatedAt) {
-        this.userId = userId;
+    public Student(Long userId, String username, String email, String passwordHash, String role, String status, LocalDateTime createdAt, LocalDateTime updatedAt,
+                   String fullName, String gender, LocalDate dob, String studentCode, String faculty, String major, String phone, String bio) {
+        super(userId, username, email, passwordHash, role, status, createdAt, updatedAt);
         this.fullName = fullName;
         this.gender = gender;
         this.dob = dob;
-        this.role = role;
         this.studentCode = studentCode;
         this.faculty = faculty;
         this.major = major;
         this.phone = phone;
         this.bio = bio;
-        this.createdAt = createdAt;
-        this.updatedAt = updatedAt;
-    }
-
-    public StudentProfile(Long userId, String fullName, String gender, LocalDate dob, String role, String studentCode, String faculty, String major, String phone, String bio) {
-        this.userId = userId;
-        this.fullName = fullName;
-        this.gender = gender;
-        this.dob = dob;
-        this.role = "student";
-        this.studentCode = studentCode;
-        this.faculty = faculty;
-        this.major = major;
-        this.phone = phone;
-        this.bio = bio;
-    }
-
-    public Long getUserId() {
-        return userId;
-    }
-
-    public void setUserId(Long userId) {
-        this.userId = userId;
     }
 
     public String getFullName() {
@@ -75,10 +48,6 @@ public class StudentProfile {
 
     public void setDob(LocalDate dob) {
         this.dob = dob;
-    }
-
-    public String getRole() {
-        return role;
     }
 
     public String getStudentCode() {
@@ -119,13 +88,5 @@ public class StudentProfile {
 
     public void setBio(String bio) {
         this.bio = bio;
-    }
-
-    public LocalDateTime getCreatedAt() {
-        return createdAt;
-    }
-
-    public LocalDateTime getUpdatedAt() {
-        return updatedAt;
     }
 }
