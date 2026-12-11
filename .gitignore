@@ -1,10 +1,5 @@
 /vendor/
 /.idea/
-/.vscode/
 /.env/
-/.github/
-/docs/
-/lib/
-AGENTS.md
 *.log
 .DS_Store
