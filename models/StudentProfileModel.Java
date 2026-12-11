@@ -29,7 +29,15 @@ public class StudentProfileModel {
         this.updatedAt = updatedAt;
     }
 
-    public StudentProfileModel() {
+    public StudentProfileModel(String fullName, String gender, Date dateOfBirth, String studentCode, String faculty, String major, String phone, String bio) {
+        this.fullName = fullName;
+        this.gender = gender;
+        this.dateOfBirth = dateOfBirth;
+        this.studentCode = studentCode;
+        this.faculty = faculty;
+        this.major = major;
+        this.phone = phone;
+        this.bio = bio;
     }
 
     public Long getUserId() {
