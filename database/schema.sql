@@ -17,40 +17,32 @@ CREATE TABLE user (
   KEY idx_user_role_status (role,status)
 ) ENGINE=InnoDB;
 
-CREATE TABLE student_profile (
+CREATE TABLE student (
   user_id BIGINT UNSIGNED NOT NULL,
   fullname VARCHAR(160) NOT NULL,
   gender ENUM('MALE','FEMALE','OTHER') NOT NULL,
   dob DATE NOT NULL,
-  role ENUM('STUDENT','ADMIN') NOT NULL DEFAULT 'STUDENT',
   student_code VARCHAR(10) UNIQUE NOT NULL,
   faculty VARCHAR(120) NOT NULL,
   major VARCHAR(120) NOT NULL,
   phone VARCHAR(10) UNIQUE NOT NULL,
   bio VARCHAR(500) NULL,
-  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (user_id),
   UNIQUE KEY uq_student_code (student_code),
-  CONSTRAINT chk_student_profile_role CHECK (role = 'STUDENT'),
-  CONSTRAINT fk_student_profile_user_role FOREIGN KEY (user_id,role) REFERENCES user(user_id,role) ON DELETE CASCADE
+  CONSTRAINT fk_student_user FOREIGN KEY (user_id) REFERENCES user(user_id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
-CREATE TABLE admin_profile (
+CREATE TABLE `admin` (
   user_id BIGINT UNSIGNED NOT NULL,
   fullname VARCHAR(160) NOT NULL,
   gender ENUM('MALE','FEMALE','OTHER') NOT NULL,
   dob DATE NOT NULL,
-  role ENUM('STUDENT','ADMIN') NOT NULL DEFAULT 'ADMIN',
   admin_code VARCHAR(40) NOT NULL UNIQUE,
   department VARCHAR(120) NOT NULL,
   phone VARCHAR(10) UNIQUE NOT NULL,
-  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (user_id),
-  UNIQUE KEY uq_admin_profile_code (admin_code),
-  CONSTRAINT chk_admin_profile_role CHECK (role = 'ADMIN'),
-  CONSTRAINT fk_admin_profile_user_role FOREIGN KEY (user_id,role) REFERENCES user(user_id,role) ON DELETE CASCADE
+  UNIQUE KEY uq_admin_code (admin_code),
+  CONSTRAINT fk_admin_user FOREIGN KEY (user_id) REFERENCES user(user_id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
 CREATE TABLE category (
@@ -328,7 +320,7 @@ CREATE TABLE withdrawal_request (
   UNIQUE KEY uq_withdrawal_id_seller (withdrawal_id,seller_id),
   CONSTRAINT chk_withdrawal_amount CHECK (amount > 0),
   CONSTRAINT fk_withdrawal_seller FOREIGN KEY (seller_id) REFERENCES user(user_id) ON DELETE RESTRICT,
-  CONSTRAINT fk_withdrawal_admin FOREIGN KEY (processed_by) REFERENCES admin_profile(user_id) ON DELETE SET NULL,
+  CONSTRAINT fk_withdrawal_admin FOREIGN KEY (processed_by) REFERENCES `admin`(user_id) ON DELETE SET NULL,
   KEY idx_withdrawal_seller_status (seller_id,status,requested_at)
 ) ENGINE=InnoDB;
 
@@ -400,7 +392,7 @@ CREATE TABLE report (
     OR (target_type = 'REVIEW' AND target_product_id IS NULL AND target_user_id IS NULL AND target_message_id IS NULL AND target_review_id IS NOT NULL)
   ),
   CONSTRAINT fk_report_reporter FOREIGN KEY (reporter_id) REFERENCES user(user_id) ON DELETE RESTRICT,
-  CONSTRAINT fk_report_handler FOREIGN KEY (handled_by) REFERENCES admin_profile(user_id) ON DELETE SET NULL,
+  CONSTRAINT fk_report_handler FOREIGN KEY (handled_by) REFERENCES `admin`(user_id) ON DELETE SET NULL,
   CONSTRAINT fk_report_target_product FOREIGN KEY (target_product_id) REFERENCES product(product_id) ON DELETE RESTRICT,
   CONSTRAINT fk_report_target_user FOREIGN KEY (target_user_id) REFERENCES user(user_id) ON DELETE RESTRICT,
   CONSTRAINT fk_report_target_message FOREIGN KEY (target_message_id) REFERENCES message(message_id) ON DELETE RESTRICT,
@@ -425,7 +417,7 @@ CREATE TABLE support_ticket (
   UNIQUE KEY uq_support_ticket_id_requester (ticket_id,requester_id),
   UNIQUE KEY uq_support_ticket_id_admin (ticket_id,assigned_admin_id),
   CONSTRAINT fk_support_ticket_requester FOREIGN KEY (requester_id) REFERENCES user(user_id) ON DELETE RESTRICT,
-  CONSTRAINT fk_support_ticket_admin FOREIGN KEY (assigned_admin_id) REFERENCES admin_profile(user_id) ON DELETE SET NULL,
+  CONSTRAINT fk_support_ticket_admin FOREIGN KEY (assigned_admin_id) REFERENCES `admin`(user_id) ON DELETE SET NULL,
   KEY idx_support_ticket_requester_status (requester_id,status,created_at),
   KEY idx_support_ticket_admin_status (assigned_admin_id,status,created_at)
 ) ENGINE=InnoDB;
