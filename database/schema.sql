@@ -1,4 +1,4 @@
-CREATE DATABASE IF NOT EXISTS marketplace;
+CREATE DATABASE IF NOT EXISTS marketplace
   CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
 USE marketplace;
 
@@ -22,6 +22,7 @@ CREATE TABLE student_profile (
   fullname VARCHAR(160) NOT NULL,
   gender ENUM('MALE','FEMALE','OTHER') NOT NULL,
   dob DATE NOT NULL,
+  role ENUM('STUDENT','ADMIN') NOT NULL DEFAULT 'STUDENT',
   student_code VARCHAR(10) UNIQUE NOT NULL,
   faculty VARCHAR(120) NOT NULL,
   major VARCHAR(120) NOT NULL,
@@ -40,6 +41,7 @@ CREATE TABLE admin_profile (
   fullname VARCHAR(160) NOT NULL,
   gender ENUM('MALE','FEMALE','OTHER') NOT NULL,
   dob DATE NOT NULL,
+  role ENUM('STUDENT','ADMIN') NOT NULL DEFAULT 'ADMIN',
   admin_code VARCHAR(40) NOT NULL UNIQUE,
   department VARCHAR(120) NOT NULL,
   phone VARCHAR(10) UNIQUE NOT NULL,
@@ -61,7 +63,6 @@ CREATE TABLE category (
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (category_id),
   UNIQUE KEY uq_category_category_name_parent (category_name,parent_key),
-  CONSTRAINT chk_category_id_positive CHECK (category_id > 0),
   CONSTRAINT fk_category_parent FOREIGN KEY (parent_id) REFERENCES category(category_id) ON DELETE RESTRICT
 ) ENGINE=InnoDB;
 
