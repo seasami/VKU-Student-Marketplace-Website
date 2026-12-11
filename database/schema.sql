@@ -1,58 +1,108 @@
-CREATE DATABASE IF NOT EXISTS vku_student_marketplace
+CREATE DATABASE IF NOT EXISTS marketplace;
   CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
-USE vku_student_marketplace;
+USE marketplace;
 
 CREATE TABLE user (
   user_id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
-  email VARCHAR(254) NOT NULL,
+  email VARCHAR(254) NOT NULL UNIQUE,
   password_hash VARCHAR(255) NOT NULL,
-  display_name VARCHAR(100) NOT NULL,
+  user_name VARCHAR(100) NOT NULL UNIQUE,
   role ENUM('STUDENT','ADMIN') NOT NULL DEFAULT 'STUDENT',
   status ENUM('ACTIVE','LOCKED','DISABLED') NOT NULL DEFAULT 'ACTIVE',
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (user_id),
-  UNIQUE KEY uq_users_email (email),
-  KEY idx_users_role_status (role,status)
+  UNIQUE KEY uq_user_email (email),
+  UNIQUE KEY uq_user_id_role (user_id,role),
+  KEY idx_user_role_status (role,status)
 ) ENGINE=InnoDB;
 
 CREATE TABLE student_profile (
-  profile_id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   user_id BIGINT UNSIGNED NOT NULL,
-  student_code VARCHAR(30) NULL,
+  role ENUM('STUDENT','ADMIN') NOT NULL DEFAULT 'STUDENT',
+  full_category_name VARCHAR(160) NOT NULL,
+  student_code VARCHAR(10) NULL,
   faculty VARCHAR(120) NULL,
   major VARCHAR(120) NULL,
-  phone VARCHAR(30) NULL,
+  phone VARCHAR(10) NULL,
   bio VARCHAR(500) NULL,
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  PRIMARY KEY (profile_id),
-  UNIQUE KEY uq_student_profile_user (user_id),
+  PRIMARY KEY (user_id),
   UNIQUE KEY uq_student_code (student_code),
-  CONSTRAINT fk_profiles_user FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE
+  CONSTRAINT chk_student_profile_role CHECK (role = 'STUDENT'),
+  CONSTRAINT fk_student_profile_user_role FOREIGN KEY (user_id,role) REFERENCES user(user_id,role) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
 CREATE TABLE admin_profile (
   user_id BIGINT UNSIGNED NOT NULL,
+  role ENUM('STUDENT','ADMIN') NOT NULL DEFAULT 'ADMIN',
   admin_code VARCHAR(40) NULL,
-  full_name VARCHAR(160) NOT NULL,
+  full_category_name VARCHAR(160) NOT NULL,
   contact_email VARCHAR(254) NULL,
+  department VARCHAR(120) NULL,
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (user_id),
-  UNIQUE KEY uq_admin_profiles_code (admin_code),
-  CONSTRAINT fk_admin_profiles_user FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE
+  UNIQUE KEY uq_admin_profile_code (admin_code),
+  CONSTRAINT chk_admin_profile_role CHECK (role = 'ADMIN'),
+  CONSTRAINT fk_admin_profile_user_role FOREIGN KEY (user_id,role) REFERENCES user(user_id,role) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
 CREATE TABLE category (
   category_id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   parent_id BIGINT UNSIGNED NULL,
-  name VARCHAR(100) NOT NULL,
+  category_name VARCHAR(100) NOT NULL,
+  parent_key BIGINT UNSIGNED GENERATED ALWAYS AS (IFNULL(parent_id, 0)) STORED,
   description VARCHAR(500) NULL,
   status ENUM('ACTIVE','INACTIVE') NOT NULL DEFAULT 'ACTIVE',
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (category_id),
-  UNIQUE KEY uq_categories_name_parent (name,parent_id),
-  CONSTRAINT fk_categories_parent FOREIGN KEY (parent_id) REFERENCES categories(category_id) ON DELETE RESTRICT
+  UNIQUE KEY uq_category_category_name_parent (category_name,parent_key),
+  CONSTRAINT chk_category_id_positive CHECK (category_id > 0),
+  CONSTRAINT fk_category_parent FOREIGN KEY (parent_id) REFERENCES category(category_id) ON DELETE RESTRICT
 ) ENGINE=InnoDB;
+
+DELIMITER //
+CREATE TRIGGER trg_category_before_insert
+BEFORE INSERT ON category
+FOR EACH ROW
+BEGIN
+  IF NEW.parent_id IS NOT NULL AND NEW.parent_id = NEW.category_id THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'A category cannot be its own parent';
+  END IF;
+END//
+
+CREATE TRIGGER trg_category_before_update
+BEFORE UPDATE ON category
+FOR EACH ROW
+BEGIN
+  DECLARE cycle_found BOOLEAN DEFAULT FALSE;
+
+  IF NEW.parent_id IS NOT NULL THEN
+    IF NEW.parent_id = NEW.category_id THEN
+      SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'A category cannot be its own parent';
+    END IF;
+
+    WITH RECURSIVE category_ancestors (category_id, parent_id) AS (
+      SELECT category_id, parent_id
+      FROM category
+      WHERE category_id = NEW.parent_id
+      UNION DISTINCT
+      SELECT c.category_id, c.parent_id
+      FROM category AS c
+      JOIN category_ancestors AS a ON c.category_id = a.parent_id
+    )
+    SELECT EXISTS (
+      SELECT 1
+      FROM category_ancestors
+      WHERE category_id = NEW.category_id
+    ) INTO cycle_found;
+
+    IF cycle_found THEN
+      SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'A category cannot be moved below its descendant';
+    END IF;
+  END IF;
+END//
+DELIMITER ;
 
 CREATE TABLE product (
   product_id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
@@ -66,12 +116,13 @@ CREATE TABLE product (
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (product_id),
-  CONSTRAINT chk_products_price CHECK (price >= 0),
-  CONSTRAINT fk_products_seller FOREIGN KEY (seller_id) REFERENCES users(user_id) ON DELETE RESTRICT,
-  CONSTRAINT fk_products_category FOREIGN KEY (category_id) REFERENCES categories(category_id) ON DELETE RESTRICT,
-  KEY idx_products_listing (status,category_id,created_at),
-  KEY idx_products_seller (seller_id,status),
-  FULLTEXT KEY ft_products_search (title,description)
+  UNIQUE KEY uq_product_id_seller (product_id,seller_id),
+  CONSTRAINT chk_product_price CHECK (price >= 0),
+  CONSTRAINT fk_product_seller FOREIGN KEY (seller_id) REFERENCES user(user_id) ON DELETE RESTRICT,
+  CONSTRAINT fk_product_category FOREIGN KEY (category_id) REFERENCES category(category_id) ON DELETE RESTRICT,
+  KEY idx_product_listing (status,category_id,created_at),
+  KEY idx_product_seller (seller_id,status),
+  FULLTEXT KEY ft_product_search (title,description)
 ) ENGINE=InnoDB;
 
 CREATE TABLE product_detail (
@@ -84,7 +135,7 @@ CREATE TABLE product_detail (
   meetup_area VARCHAR(180) NULL,
   updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (product_id),
-  CONSTRAINT fk_product_details_product FOREIGN KEY (product_id) REFERENCES products(product_id) ON DELETE CASCADE
+  CONSTRAINT fk_product_detail_product FOREIGN KEY (product_id) REFERENCES product(product_id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
 CREATE TABLE product_image (
@@ -95,8 +146,8 @@ CREATE TABLE product_image (
   sort_order SMALLINT UNSIGNED NOT NULL DEFAULT 0,
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (image_id),
-  CONSTRAINT fk_images_product FOREIGN KEY (product_id) REFERENCES products(product_id) ON DELETE CASCADE,
-  KEY idx_images_product_sort (product_id,sort_order)
+  CONSTRAINT fk_product_image_product FOREIGN KEY (product_id) REFERENCES product(product_id) ON DELETE CASCADE,
+  KEY idx_product_image_sort (product_id,sort_order)
 ) ENGINE=InnoDB;
 
 CREATE TABLE favorite (
@@ -104,11 +155,11 @@ CREATE TABLE favorite (
   product_id BIGINT UNSIGNED NOT NULL,
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (user_id,product_id),
-  CONSTRAINT fk_favorites_user FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE,
-  CONSTRAINT fk_favorites_product FOREIGN KEY (product_id) REFERENCES products(product_id) ON DELETE CASCADE
+  CONSTRAINT fk_favorite_user FOREIGN KEY (user_id) REFERENCES user(user_id) ON DELETE CASCADE,
+  CONSTRAINT fk_favorite_product FOREIGN KEY (product_id) REFERENCES product(product_id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
-CREATE TABLE order (
+CREATE TABLE market_order (
   order_id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   product_id BIGINT UNSIGNED NOT NULL,
   buyer_id BIGINT UNSIGNED NOT NULL,
@@ -126,14 +177,26 @@ CREATE TABLE order (
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (order_id),
-  CONSTRAINT chk_orders_amount CHECK (item_amount >= 0),
-  CONSTRAINT chk_orders_parties CHECK (buyer_id <> seller_id),
-  CONSTRAINT fk_orders_product FOREIGN KEY (product_id) REFERENCES products(product_id) ON DELETE RESTRICT,
-  CONSTRAINT fk_orders_buyer FOREIGN KEY (buyer_id) REFERENCES users(user_id) ON DELETE RESTRICT,
-  CONSTRAINT fk_orders_seller FOREIGN KEY (seller_id) REFERENCES users(user_id) ON DELETE RESTRICT,
-  KEY idx_orders_buyer (buyer_id,status,created_at),
-  KEY idx_orders_seller (seller_id,status,created_at),
-  KEY idx_orders_product (product_id,status)
+  UNIQUE KEY uq_market_order_product_parties (order_id,product_id,buyer_id,seller_id),
+  UNIQUE KEY uq_market_order_id_parties (order_id,buyer_id,seller_id),
+  UNIQUE KEY uq_market_order_id_seller (order_id,seller_id),
+  UNIQUE KEY uq_market_order_id_amount (order_id,item_amount),
+  CONSTRAINT chk_market_order_amount CHECK (item_amount >= 0),
+  CONSTRAINT chk_market_order_parties CHECK (buyer_id <> seller_id),
+  CONSTRAINT chk_market_order_completion CHECK (
+    status <> 'COMPLETED'
+    OR (
+      buyer_confirmed_at IS NOT NULL
+      AND seller_confirmed_at IS NOT NULL
+      AND completed_at IS NOT NULL
+    )
+  ),
+  CONSTRAINT fk_market_order_product_seller FOREIGN KEY (product_id,seller_id) REFERENCES product(product_id,seller_id) ON DELETE RESTRICT,
+  CONSTRAINT fk_market_order_buyer FOREIGN KEY (buyer_id) REFERENCES user(user_id) ON DELETE RESTRICT,
+  CONSTRAINT fk_market_order_seller FOREIGN KEY (seller_id) REFERENCES user(user_id) ON DELETE RESTRICT,
+  KEY idx_market_order_buyer (buyer_id,status,created_at),
+  KEY idx_market_order_seller (seller_id,status,created_at),
+  KEY idx_market_order_product (product_id,status)
 ) ENGINE=InnoDB;
 
 CREATE TABLE conversation (
@@ -147,24 +210,28 @@ CREATE TABLE conversation (
   updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (conversation_id),
   UNIQUE KEY uq_conversation_product_buyer_seller (product_id,buyer_id,seller_id),
+  UNIQUE KEY uq_conversation_id_parties (conversation_id,buyer_id,seller_id),
   CONSTRAINT chk_conversation_parties CHECK (buyer_id <> seller_id),
-  CONSTRAINT fk_conversations_product FOREIGN KEY (product_id) REFERENCES products(product_id) ON DELETE RESTRICT,
-  CONSTRAINT fk_conversations_buyer FOREIGN KEY (buyer_id) REFERENCES users(user_id) ON DELETE RESTRICT,
-  CONSTRAINT fk_conversations_seller FOREIGN KEY (seller_id) REFERENCES users(user_id) ON DELETE RESTRICT,
-  CONSTRAINT fk_conversations_order FOREIGN KEY (order_id) REFERENCES orders(order_id) ON DELETE SET NULL
+  CONSTRAINT fk_conversation_product_seller FOREIGN KEY (product_id,seller_id) REFERENCES product(product_id,seller_id) ON DELETE RESTRICT,
+  CONSTRAINT fk_conversation_buyer FOREIGN KEY (buyer_id) REFERENCES user(user_id) ON DELETE RESTRICT,
+  CONSTRAINT fk_conversation_seller FOREIGN KEY (seller_id) REFERENCES user(user_id) ON DELETE RESTRICT,
+  CONSTRAINT fk_conversation_order FOREIGN KEY (order_id,product_id,buyer_id,seller_id) REFERENCES market_order(order_id,product_id,buyer_id,seller_id) ON DELETE RESTRICT
 ) ENGINE=InnoDB;
 
 CREATE TABLE message (
   message_id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   conversation_id BIGINT UNSIGNED NOT NULL,
+  buyer_id BIGINT UNSIGNED NOT NULL,
+  seller_id BIGINT UNSIGNED NOT NULL,
   sender_id BIGINT UNSIGNED NOT NULL,
   body TEXT NOT NULL,
   sent_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   read_at DATETIME NULL,
   PRIMARY KEY (message_id),
-  CONSTRAINT fk_messages_conversation FOREIGN KEY (conversation_id) REFERENCES conversations(conversation_id) ON DELETE CASCADE,
-  CONSTRAINT fk_messages_sender FOREIGN KEY (sender_id) REFERENCES users(user_id) ON DELETE RESTRICT,
-  KEY idx_messages_conversation_time (conversation_id,sent_at)
+  CONSTRAINT chk_message_sender_party CHECK (sender_id = buyer_id OR sender_id = seller_id),
+  CONSTRAINT fk_message_conversation_parties FOREIGN KEY (conversation_id,buyer_id,seller_id) REFERENCES conversation(conversation_id,buyer_id,seller_id) ON DELETE CASCADE,
+  CONSTRAINT fk_message_sender FOREIGN KEY (sender_id) REFERENCES user(user_id) ON DELETE RESTRICT,
+  KEY idx_message_conversation_time (conversation_id,sent_at)
 ) ENGINE=InnoDB;
 
 CREATE TABLE order_status_history (
@@ -176,9 +243,9 @@ CREATE TABLE order_status_history (
   note VARCHAR(500) NULL,
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (history_id),
-  CONSTRAINT fk_order_history_order FOREIGN KEY (order_id) REFERENCES orders(order_id) ON DELETE CASCADE,
-  CONSTRAINT fk_order_history_user FOREIGN KEY (changed_by) REFERENCES users(user_id) ON DELETE SET NULL,
-  KEY idx_order_history_order_time (order_id,created_at)
+  CONSTRAINT fk_order_status_history_order FOREIGN KEY (order_id) REFERENCES market_order(order_id) ON DELETE CASCADE,
+  CONSTRAINT fk_order_status_history_user FOREIGN KEY (changed_by) REFERENCES user(user_id) ON DELETE SET NULL,
+  KEY idx_order_status_history_time (order_id,created_at)
 ) ENGINE=InnoDB;
 
 CREATE TABLE platform_fee_rule (
@@ -189,8 +256,8 @@ CREATE TABLE platform_fee_rule (
   is_active BOOLEAN NOT NULL DEFAULT TRUE,
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (fee_rule_id),
-  CONSTRAINT chk_fee_rate CHECK (fee_rate >= 0 AND fee_rate <= 1),
-  KEY idx_fee_rules_active_dates (is_active,effective_from,effective_to)
+  CONSTRAINT chk_platform_fee_rate CHECK (fee_rate >= 0 AND fee_rate <= 1),
+  KEY idx_platform_fee_rule_dates (is_active,effective_from,effective_to)
 ) ENGINE=InnoDB;
 
 CREATE TABLE payment_code (
@@ -203,10 +270,11 @@ CREATE TABLE payment_code (
   used_at DATETIME NULL,
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (payment_code_id),
-  UNIQUE KEY uq_payment_codes_hash (code_hash),
-  CONSTRAINT chk_payment_codes_amount CHECK (amount >= 0),
-  CONSTRAINT fk_payment_codes_order FOREIGN KEY (order_id) REFERENCES orders(order_id) ON DELETE RESTRICT,
-  KEY idx_payment_codes_order_status (order_id,status)
+  UNIQUE KEY uq_payment_code_hash (code_hash),
+  UNIQUE KEY uq_payment_code_order_amount (payment_code_id,order_id,amount),
+  CONSTRAINT chk_payment_code_amount CHECK (amount >= 0),
+  CONSTRAINT fk_payment_code_order_amount FOREIGN KEY (order_id,amount) REFERENCES market_order(order_id,item_amount) ON DELETE RESTRICT,
+  KEY idx_payment_code_order_status (order_id,status)
 ) ENGINE=InnoDB;
 
 CREATE TABLE payment_detail (
@@ -221,31 +289,19 @@ CREATE TABLE payment_detail (
   status ENUM('PAID_SIMULATED','REFUNDED_SIMULATED') NOT NULL DEFAULT 'PAID_SIMULATED',
   confirmed_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (payment_id),
-  UNIQUE KEY uq_payments_order (order_id),
-  UNIQUE KEY uq_payments_code (payment_code_id),
-  CONSTRAINT chk_payments_amounts CHECK (amount >= 0 AND fee_amount >= 0 AND seller_net_amount >= 0),
-  CONSTRAINT chk_payments_fee_rate CHECK (fee_rate_snapshot >= 0 AND fee_rate_snapshot <= 1),
-  CONSTRAINT fk_payments_order FOREIGN KEY (order_id) REFERENCES orders(order_id) ON DELETE RESTRICT,
-  CONSTRAINT fk_payments_code FOREIGN KEY (payment_code_id) REFERENCES payment_codes(payment_code_id) ON DELETE RESTRICT,
-  CONSTRAINT fk_payments_fee_rule FOREIGN KEY (fee_rule_id) REFERENCES platform_fee_rules(fee_rule_id) ON DELETE SET NULL
-) ENGINE=InnoDB;
-
-CREATE TABLE wallet_transaction (
-  wallet_transaction_id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
-  seller_id BIGINT UNSIGNED NOT NULL,
-  order_id BIGINT UNSIGNED NULL,
-  withdrawal_id BIGINT UNSIGNED NULL,
-  transaction_type ENUM('SALE_CREDIT','WITHDRAWAL_HOLD','WITHDRAWAL_RELEASE','WITHDRAWAL_PAID','REFUND_DEBIT','ADJUSTMENT') NOT NULL,
-  amount DECIMAL(12,2) NOT NULL,
-  note VARCHAR(500) NULL,
-  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  PRIMARY KEY (wallet_transaction_id),
-  CONSTRAINT chk_wallet_transaction_amount CHECK (amount > 0),
-  CONSTRAINT fk_wallet_seller FOREIGN KEY (seller_id) REFERENCES users(user_id) ON DELETE RESTRICT,
-  CONSTRAINT fk_wallet_order FOREIGN KEY (order_id) REFERENCES orders(order_id) ON DELETE RESTRICT,
-  CONSTRAINT fk_wallet_withdrawal FOREIGN KEY (withdrawal_id) REFERENCES withdrawal_request(withdrawal_id) ON DELETE RESTRICT,
-  KEY idx_wallet_seller_time (seller_id,created_at),
-  KEY idx_wallet_order (order_id)
+  UNIQUE KEY uq_payment_detail_order (order_id),
+  UNIQUE KEY uq_payment_detail_code (payment_code_id),
+  CONSTRAINT chk_payment_detail_amounts CHECK (
+    amount >= 0
+    AND fee_amount >= 0
+    AND fee_amount <= amount
+    AND seller_net_amount = amount - fee_amount
+    AND fee_amount = ROUND(amount * fee_rate_snapshot,2)
+  ),
+  CONSTRAINT chk_payment_detail_fee_rate CHECK (fee_rate_snapshot >= 0 AND fee_rate_snapshot <= 1),
+  CONSTRAINT fk_payment_detail_order FOREIGN KEY (order_id) REFERENCES market_order(order_id) ON DELETE RESTRICT,
+  CONSTRAINT fk_payment_detail_code_order_amount FOREIGN KEY (payment_code_id,order_id,amount) REFERENCES payment_code(payment_code_id,order_id,amount) ON DELETE RESTRICT,
+  CONSTRAINT fk_payment_detail_fee_rule FOREIGN KEY (fee_rule_id) REFERENCES platform_fee_rule(fee_rule_id) ON DELETE SET NULL
 ) ENGINE=InnoDB;
 
 CREATE TABLE withdrawal_request (
@@ -259,34 +315,66 @@ CREATE TABLE withdrawal_request (
   seller_note VARCHAR(500) NULL,
   admin_note VARCHAR(500) NULL,
   PRIMARY KEY (withdrawal_id),
+  UNIQUE KEY uq_withdrawal_id_seller (withdrawal_id,seller_id),
   CONSTRAINT chk_withdrawal_amount CHECK (amount > 0),
-  CONSTRAINT fk_withdrawals_seller FOREIGN KEY (seller_id) REFERENCES users(user_id) ON DELETE RESTRICT,
-  CONSTRAINT fk_withdrawals_admin FOREIGN KEY (processed_by) REFERENCES users(user_id) ON DELETE SET NULL,
-  KEY idx_withdrawals_seller_status (seller_id,status,requested_at)
+  CONSTRAINT fk_withdrawal_seller FOREIGN KEY (seller_id) REFERENCES user(user_id) ON DELETE RESTRICT,
+  CONSTRAINT fk_withdrawal_admin FOREIGN KEY (processed_by) REFERENCES admin_profile(user_id) ON DELETE SET NULL,
+  KEY idx_withdrawal_seller_status (seller_id,status,requested_at)
+) ENGINE=InnoDB;
+
+CREATE TABLE wallet_transaction (
+  wallet_transaction_id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  seller_id BIGINT UNSIGNED NOT NULL,
+  order_id BIGINT UNSIGNED NULL,
+  withdrawal_id BIGINT UNSIGNED NULL,
+  transaction_type ENUM('SALE_CREDIT','WITHDRAWAL_HOLD','WITHDRAWAL_RELEASE','WITHDRAWAL_PAID','REFUND_DEBIT','ADJUSTMENT') NOT NULL,
+  amount DECIMAL(12,2) NOT NULL,
+  note VARCHAR(500) NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (wallet_transaction_id),
+  CONSTRAINT chk_wallet_transaction_amount CHECK (amount > 0),
+  CONSTRAINT chk_wallet_transaction_reference CHECK (
+    (transaction_type IN ('SALE_CREDIT','REFUND_DEBIT') AND order_id IS NOT NULL AND withdrawal_id IS NULL)
+    OR (transaction_type IN ('WITHDRAWAL_HOLD','WITHDRAWAL_RELEASE','WITHDRAWAL_PAID') AND order_id IS NULL AND withdrawal_id IS NOT NULL)
+    OR (transaction_type = 'ADJUSTMENT' AND order_id IS NULL AND withdrawal_id IS NULL)
+  ),
+  CONSTRAINT fk_wallet_transaction_seller FOREIGN KEY (seller_id) REFERENCES user(user_id) ON DELETE RESTRICT,
+  CONSTRAINT fk_wallet_transaction_order_seller FOREIGN KEY (order_id,seller_id) REFERENCES market_order(order_id,seller_id) ON DELETE RESTRICT,
+  CONSTRAINT fk_wallet_transaction_withdrawal_seller FOREIGN KEY (withdrawal_id,seller_id) REFERENCES withdrawal_request(withdrawal_id,seller_id) ON DELETE RESTRICT,
+  KEY idx_wallet_transaction_seller_time (seller_id,created_at),
+  KEY idx_wallet_transaction_order (order_id)
 ) ENGINE=InnoDB;
 
 CREATE TABLE review (
   review_id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   order_id BIGINT UNSIGNED NOT NULL,
+  buyer_id BIGINT UNSIGNED NOT NULL,
+  seller_id BIGINT UNSIGNED NOT NULL,
   reviewer_id BIGINT UNSIGNED NOT NULL,
   reviewee_id BIGINT UNSIGNED NOT NULL,
   rating TINYINT UNSIGNED NOT NULL,
   comment VARCHAR(1000) NULL,
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (review_id),
-  UNIQUE KEY uq_reviews_order (order_id),
-  CONSTRAINT chk_reviews_rating CHECK (rating BETWEEN 1 AND 5),
-  CONSTRAINT chk_reviews_parties CHECK (reviewer_id <> reviewee_id),
-  CONSTRAINT fk_reviews_order FOREIGN KEY (order_id) REFERENCES orders(order_id) ON DELETE RESTRICT,
-  CONSTRAINT fk_reviews_reviewer FOREIGN KEY (reviewer_id) REFERENCES users(user_id) ON DELETE RESTRICT,
-  CONSTRAINT fk_reviews_reviewee FOREIGN KEY (reviewee_id) REFERENCES users(user_id) ON DELETE RESTRICT
+  UNIQUE KEY uq_review_order_reviewer (order_id,reviewer_id),
+  CONSTRAINT chk_review_rating CHECK (rating BETWEEN 1 AND 5),
+  CONSTRAINT chk_review_parties CHECK (
+    (reviewer_id = buyer_id AND reviewee_id = seller_id)
+    OR (reviewer_id = seller_id AND reviewee_id = buyer_id)
+  ),
+  CONSTRAINT fk_review_order_parties FOREIGN KEY (order_id,buyer_id,seller_id) REFERENCES market_order(order_id,buyer_id,seller_id) ON DELETE RESTRICT,
+  CONSTRAINT fk_review_reviewer FOREIGN KEY (reviewer_id) REFERENCES user(user_id) ON DELETE RESTRICT,
+  CONSTRAINT fk_review_reviewee FOREIGN KEY (reviewee_id) REFERENCES user(user_id) ON DELETE RESTRICT
 ) ENGINE=InnoDB;
 
 CREATE TABLE report (
   report_id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   reporter_id BIGINT UNSIGNED NOT NULL,
   target_type ENUM('PRODUCT','USER','MESSAGE','REVIEW') NOT NULL,
-  target_id BIGINT UNSIGNED NOT NULL,
+  target_product_id BIGINT UNSIGNED NULL,
+  target_user_id BIGINT UNSIGNED NULL,
+  target_message_id BIGINT UNSIGNED NULL,
+  target_review_id BIGINT UNSIGNED NULL,
   reason VARCHAR(120) NOT NULL,
   details TEXT NULL,
   status ENUM('PENDING','IN_PROGRESS','RESOLVED','DISMISSED') NOT NULL DEFAULT 'PENDING',
@@ -295,8 +383,78 @@ CREATE TABLE report (
   resolution_note VARCHAR(500) NULL,
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (report_id),
-  CONSTRAINT fk_reports_reporter FOREIGN KEY (reporter_id) REFERENCES users(user_id) ON DELETE RESTRICT,
-  CONSTRAINT fk_reports_handler FOREIGN KEY (handled_by) REFERENCES users(user_id) ON DELETE SET NULL,
-  KEY idx_reports_status_time (status,created_at),
-  KEY idx_reports_target (target_type,target_id)
+  CONSTRAINT chk_report_target_type CHECK (
+    (target_type = 'PRODUCT' AND target_product_id IS NOT NULL AND target_user_id IS NULL AND target_message_id IS NULL AND target_review_id IS NULL)
+    OR (target_type = 'USER' AND target_product_id IS NULL AND target_user_id IS NOT NULL AND target_message_id IS NULL AND target_review_id IS NULL)
+    OR (target_type = 'MESSAGE' AND target_product_id IS NULL AND target_user_id IS NULL AND target_message_id IS NOT NULL AND target_review_id IS NULL)
+    OR (target_type = 'REVIEW' AND target_product_id IS NULL AND target_user_id IS NULL AND target_message_id IS NULL AND target_review_id IS NOT NULL)
+  ),
+  CONSTRAINT fk_report_reporter FOREIGN KEY (reporter_id) REFERENCES user(user_id) ON DELETE RESTRICT,
+  CONSTRAINT fk_report_handler FOREIGN KEY (handled_by) REFERENCES admin_profile(user_id) ON DELETE SET NULL,
+  CONSTRAINT fk_report_target_product FOREIGN KEY (target_product_id) REFERENCES product(product_id) ON DELETE RESTRICT,
+  CONSTRAINT fk_report_target_user FOREIGN KEY (target_user_id) REFERENCES user(user_id) ON DELETE RESTRICT,
+  CONSTRAINT fk_report_target_message FOREIGN KEY (target_message_id) REFERENCES message(message_id) ON DELETE RESTRICT,
+  CONSTRAINT fk_report_target_review FOREIGN KEY (target_review_id) REFERENCES review(review_id) ON DELETE RESTRICT,
+  KEY idx_report_status_time (status,created_at),
+  KEY idx_report_target (target_type,target_product_id,target_user_id,target_message_id,target_review_id)
 ) ENGINE=InnoDB;
+
+CREATE TABLE support_ticket (
+  ticket_id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  requester_id BIGINT UNSIGNED NOT NULL,
+  assigned_admin_id BIGINT UNSIGNED NULL,
+  subject VARCHAR(180) NOT NULL,
+  description TEXT NOT NULL,
+  priority ENUM('LOW','NORMAL','HIGH','URGENT') NOT NULL DEFAULT 'NORMAL',
+  status ENUM('OPEN','IN_PROGRESS','RESOLVED','CLOSED') NOT NULL DEFAULT 'OPEN',
+  resolution_note VARCHAR(1000) NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  resolved_at DATETIME NULL,
+  PRIMARY KEY (ticket_id),
+  UNIQUE KEY uq_support_ticket_id_requester (ticket_id,requester_id),
+  UNIQUE KEY uq_support_ticket_id_admin (ticket_id,assigned_admin_id),
+  CONSTRAINT fk_support_ticket_requester FOREIGN KEY (requester_id) REFERENCES user(user_id) ON DELETE RESTRICT,
+  CONSTRAINT fk_support_ticket_admin FOREIGN KEY (assigned_admin_id) REFERENCES admin_profile(user_id) ON DELETE SET NULL,
+  KEY idx_support_ticket_requester_status (requester_id,status,created_at),
+  KEY idx_support_ticket_admin_status (assigned_admin_id,status,created_at)
+) ENGINE=InnoDB;
+
+CREATE TABLE support_ticket_message (
+  message_id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  ticket_id BIGINT UNSIGNED NOT NULL,
+  sender_id BIGINT UNSIGNED NOT NULL,
+  body TEXT NOT NULL,
+  sent_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  read_at DATETIME NULL,
+  PRIMARY KEY (message_id),
+  CONSTRAINT fk_support_ticket_message_ticket FOREIGN KEY (ticket_id) REFERENCES support_ticket(ticket_id) ON DELETE RESTRICT,
+  CONSTRAINT fk_support_ticket_message_sender FOREIGN KEY (sender_id) REFERENCES user(user_id) ON DELETE RESTRICT,
+  KEY idx_support_ticket_message_ticket_time (ticket_id,sent_at)
+) ENGINE=InnoDB;
+
+DELIMITER //
+CREATE TRIGGER trg_support_ticket_message_before_insert
+BEFORE INSERT ON support_ticket_message
+FOR EACH ROW
+BEGIN
+  DECLARE ticket_requester_id BIGINT UNSIGNED DEFAULT NULL;
+  DECLARE ticket_admin_id BIGINT UNSIGNED DEFAULT NULL;
+  DECLARE ticket_status VARCHAR(20) DEFAULT NULL;
+
+  SELECT requester_id, assigned_admin_id, status
+  INTO ticket_requester_id, ticket_admin_id, ticket_status
+  FROM support_ticket
+  WHERE ticket_id = NEW.ticket_id
+  FOR UPDATE;
+
+  IF ticket_status IS NULL OR ticket_status NOT IN ('OPEN','IN_PROGRESS') THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Messages are allowed only on open or in-progress support tickets';
+  END IF;
+
+  IF NEW.sender_id <> ticket_requester_id
+     AND (ticket_admin_id IS NULL OR NEW.sender_id <> ticket_admin_id) THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Only the ticket requester or assigned admin may send messages';
+  END IF;
+END//
+DELIMITER ;
