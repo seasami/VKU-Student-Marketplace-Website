@@ -1,12 +1,13 @@
 package models;
 
-import java.util.Date;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
 
-public class StudentProfileModel {
+public class StudentProfile {
     private Long userId;
     private String fullName;
     private String gender;
-    private Date dateOfBirth;
+    private LocalDate dob;
     private String studentCode;
     private String faculty;
     private String major;
@@ -15,11 +16,11 @@ public class StudentProfileModel {
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
 
-    public StudentProfileModel(Long userId, String fullName, String gender, Date dateOfBirth, String studentCode, String faculty, String major, String phone, String bio, LocalDateTime createdAt, LocalDateTime updatedAt) {
+    public StudentProfile(Long userId, String fullName, String gender, LocalDate dob, String studentCode, String faculty, String major, String phone, String bio, LocalDateTime createdAt, LocalDateTime updatedAt) {
         this.userId = userId;
         this.fullName = fullName;
         this.gender = gender;
-        this.dateOfBirth = dateOfBirth;
+        this.dob = dob;
         this.studentCode = studentCode;
         this.faculty = faculty;
         this.major = major;
@@ -29,10 +30,11 @@ public class StudentProfileModel {
         this.updatedAt = updatedAt;
     }
 
-    public StudentProfileModel(String fullName, String gender, Date dateOfBirth, String studentCode, String faculty, String major, String phone, String bio) {
+    public StudentProfile(Long userId, String fullName, String gender, LocalDate dob, String studentCode, String faculty, String major, String phone, String bio) {
+        this.userId = userId;
         this.fullName = fullName;
         this.gender = gender;
-        this.dateOfBirth = dateOfBirth;
+        this.dob = dob;
         this.studentCode = studentCode;
         this.faculty = faculty;
         this.major = major;
@@ -42,6 +44,10 @@ public class StudentProfileModel {
 
     public Long getUserId() {
         return userId;
+    }
+
+    public void setUserId(Long userId) {
+        this.userId = userId;
     }
 
     public String getFullName() {
@@ -60,12 +66,12 @@ public class StudentProfileModel {
         this.gender = gender;
     }
 
-    public Date getDateOfBirth() {
-        return dateOfBirth;
+    public LocalDate getDob() {
+        return dob;
     }
 
-    public void setDateOfBirth(Date dateOfBirth) {
-        this.dateOfBirth = dateOfBirth;
+    public void setDob(LocalDate dob) {
+        this.dob = dob;
     }
 
     public String getStudentCode() {

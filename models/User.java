@@ -4,7 +4,7 @@ import java.time.LocalDateTime;
 
 import org.mindrot.jbcrypt.BCrypt;
 
-public class UserModel {
+public class User {
     private Long userId;
     private String username;
     private String email;
@@ -14,7 +14,7 @@ public class UserModel {
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
 
-    public UserModel(Long userId, String username, String email, String passwordHash, String role, String status, LocalDateTime createdAt, LocalDateTime updatedAt) {
+    public User(Long userId, String username, String email, String passwordHash, String role, String status, LocalDateTime createdAt, LocalDateTime updatedAt) {
         this.userId = userId;
         this.username = username;
         this.email = email;
@@ -25,10 +25,11 @@ public class UserModel {
         this.updatedAt = updatedAt;
     }
 
-    public UserModel(String username, String email, String password) {
+    public User(String username, String email, String password) {
         this.username = username;
         this.email = email;
         this.passwordHash = BCrypt.hashpw(password, BCrypt.gensalt());
+        this.status = "ACTIVE";
     }
 
     public Long getUserId() {
