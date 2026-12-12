@@ -36,7 +36,7 @@ public class PaymentDetail {
         this.feeRateSnapshot = feeRateSnapshot;
         this.feeAmount = feeAmount;
         this.sellerNetAmount = sellerNetAmount;
-        this.status = "PAID_SIMULATED";
+        this.status = "PAID";
     }
 
     public Long getPaymentId() {

@@ -30,6 +30,7 @@ public class WithdrawalRequest {
         this.sellerId = sellerId;
         this.amount = amount;
         this.sellerNote = sellerNote;
+        this.status = "PENDING";
     }
 
     public Long getWithdrawalId() {

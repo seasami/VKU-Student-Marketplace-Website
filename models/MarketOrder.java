@@ -9,6 +9,7 @@ public class MarketOrder {
     private Long buyerId;
     private Long sellerId;
     private String status;
+    private String paymentMethod;
     private Integer quantity;
     private BigDecimal unitPrice;
     private BigDecimal itemAmount;
@@ -22,12 +23,13 @@ public class MarketOrder {
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
 
-    public MarketOrder(Long orderId, Long productId, Long buyerId, Long sellerId, String status, Integer quantity, BigDecimal unitPrice, BigDecimal itemAmount, LocalDateTime acceptedAt, LocalDateTime paidAt, LocalDateTime buyerConfirmedAt, LocalDateTime sellerConfirmedAt, LocalDateTime completedAt, LocalDateTime cancelledAt, String cancelReason, LocalDateTime createdAt, LocalDateTime updatedAt) {
+    public MarketOrder(Long orderId, Long productId, Long buyerId, Long sellerId, String status, String paymentMethod, Integer quantity, BigDecimal unitPrice, BigDecimal itemAmount, LocalDateTime acceptedAt, LocalDateTime paidAt, LocalDateTime buyerConfirmedAt, LocalDateTime sellerConfirmedAt, LocalDateTime completedAt, LocalDateTime cancelledAt, String cancelReason, LocalDateTime createdAt, LocalDateTime updatedAt) {
         this.orderId = orderId;
         this.productId = productId;
         this.buyerId = buyerId;
         this.sellerId = sellerId;
         this.status = status;
+        this.paymentMethod = paymentMethod;
         this.quantity = quantity;
         this.unitPrice = unitPrice;
         this.itemAmount = itemAmount;
@@ -42,10 +44,11 @@ public class MarketOrder {
         this.updatedAt = updatedAt;
     }
 
-    public MarketOrder(Long productId, Long buyerId, Long sellerId, Integer quantity, BigDecimal unitPrice, BigDecimal itemAmount) {
+    public MarketOrder(Long productId, Long buyerId, Long sellerId, String paymentMethod, Integer quantity, BigDecimal unitPrice, BigDecimal itemAmount) {
         this.productId = productId;
         this.buyerId = buyerId;
         this.sellerId = sellerId;
+        this.paymentMethod = paymentMethod;
         this.quantity = quantity;
         this.unitPrice = unitPrice;
         this.itemAmount = itemAmount;
@@ -86,6 +89,14 @@ public class MarketOrder {
 
     public void setStatus(String status) {
         this.status = status;
+    }
+
+    public String getPaymentMethod() {
+        return paymentMethod;
+    }
+
+    public void setPaymentMethod(String paymentMethod) {
+        this.paymentMethod = paymentMethod;
     }
 
     public Integer getQuantity() {
