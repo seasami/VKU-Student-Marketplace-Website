@@ -163,7 +163,8 @@ CREATE TABLE market_order (
   product_id BIGINT UNSIGNED NOT NULL,
   buyer_id BIGINT UNSIGNED NOT NULL,
   seller_id BIGINT UNSIGNED NOT NULL,
-  status ENUM('PENDING_SELLER','REJECTED','PENDING_PAYMENT','PAID_SIMULATED','AWAITING_CONFIRMATION','COMPLETED','CANCELLED','DISPUTED','EXPIRED') NOT NULL DEFAULT 'PENDING_SELLER',
+  status ENUM('PENDING_SELLER','REJECTED','PENDING_PAYMENT','PAID_BANK_TRANSFER','PAID_COD','AWAITING_CONFIRMATION','COMPLETED','CANCELLED','DISPUTED','EXPIRED') NOT NULL DEFAULT 'PENDING_SELLER',
+  payment_method ENUM('BANK_TRANSFER','COD') NOT NULL,
   quantity INT UNSIGNED NOT NULL DEFAULT 1,
   unit_price DECIMAL(12,2) NOT NULL,
   item_amount DECIMAL(12,2) NOT NULL,
@@ -185,6 +186,10 @@ CREATE TABLE market_order (
   CONSTRAINT chk_market_order_unit_price CHECK (unit_price >= 0),
   CONSTRAINT chk_market_order_amount CHECK (item_amount >= 0 AND item_amount = unit_price * quantity),
   CONSTRAINT chk_market_order_parties CHECK (buyer_id <> seller_id),
+  CONSTRAINT chk_market_order_payment_method CHECK (
+    (status <> 'PAID_BANK_TRANSFER' OR payment_method = 'BANK_TRANSFER')
+    AND (status <> 'PAID_COD' OR payment_method = 'COD')
+  ),
   CONSTRAINT chk_market_order_completion CHECK (
     status <> 'COMPLETED'
     OR (
@@ -288,7 +293,7 @@ CREATE TABLE payment_detail (
   fee_rate_snapshot DECIMAL(7,6) NOT NULL DEFAULT 0,
   fee_amount DECIMAL(12,2) NOT NULL DEFAULT 0,
   seller_net_amount DECIMAL(12,2) NOT NULL,
-  status ENUM('PAID_SIMULATED','REFUNDED_SIMULATED') NOT NULL DEFAULT 'PAID_SIMULATED',
+  status ENUM('PAID','REFUNDED') NOT NULL DEFAULT 'PAID',
   confirmed_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (payment_id),
   UNIQUE KEY uq_payment_detail_order (order_id),
@@ -310,7 +315,7 @@ CREATE TABLE withdrawal_request (
   withdrawal_id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   seller_id BIGINT UNSIGNED NOT NULL,
   amount DECIMAL(12,2) NOT NULL,
-  status ENUM('PENDING','APPROVED_SIMULATED','REJECTED','CANCELLED') NOT NULL DEFAULT 'PENDING',
+  status ENUM('PENDING','APPROVED','REJECTED','CANCELLED') NOT NULL DEFAULT 'PENDING',
   requested_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   processed_at DATETIME NULL,
   processed_by BIGINT UNSIGNED NULL,
