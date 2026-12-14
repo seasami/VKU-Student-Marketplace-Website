@@ -1,5 +1,7 @@
 /vendor/
+/target/
 /.idea/
 /.env/
+/.vscode/
 *.log
 .DS_Store
