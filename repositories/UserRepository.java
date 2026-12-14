@@ -66,20 +66,6 @@ public class UserRepository {
         return Optional.empty();
     }
 
-    public Optional<User> findByPhone(String phone) throws SQLException {
-        String sql = "SELECT * FROM user WHERE phone = ?";
-        try (Connection connection = DatabaseConnection.getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql)) {
-            statement.setString(1, phone);
-            try (ResultSet resultSet = statement.executeQuery()) {
-                if (resultSet.next()) {
-                    return Optional.of(mapUser(resultSet));
-                }
-            }
-        }
-        return Optional.empty();
-    }
-
     public Long insert(User user) throws SQLException {
         String sql = "INSERT INTO user (username, email, password_hash, role, status) VALUES (?, ?, ?, ?, ?)";
         try (Connection connection = DatabaseConnection.getConnection();
@@ -88,7 +74,7 @@ public class UserRepository {
             statement.setString(2, user.getEmail());
             statement.setString(3, user.getPasswordHash());
             statement.setString(4, user.getRole());
-            statement.setString(5, user.getStatus());
+            statement.setString(5, "ACTIVE");
             int affectedRows = statement.executeUpdate();
             if (affectedRows == 0) {
                 throw new SQLException("Tạo người dùng thất bại.");
@@ -103,25 +89,58 @@ public class UserRepository {
         }
     }
     
-    public int update(User user) throws SQLException {
-        String sql = "UPDATE user SET username = ?, email = ?, password_hash = ?, role = ?, status = ? WHERE user_id = ?";
+    public int update(Long userId, String username, String email) throws SQLException {
+        String sql = "UPDATE user SET username = ?, email = ? WHERE user_id = ?";
         try (Connection connection = DatabaseConnection.getConnection();
              PreparedStatement statement = connection.prepareStatement(sql)) {
-            statement.setString(1, user.getUsername());
-            statement.setString(2, user.getEmail());
-            statement.setString(3, user.getPasswordHash());
-            statement.setString(4, user.getRole());
-            statement.setString(5, user.getStatus());
-            statement.setLong(6, user.getUserId());
+            statement.setString(1, username);
+            statement.setString(2, email);
+            statement.setLong(3, userId);
             return statement.executeUpdate();
         }
     }
 
-    public int delete(int id) throws SQLException {
+    public Optional<String> findStatusForUpdate(Connection connection, Long userId) throws SQLException {
+        String sql = "SELECT status FROM user WHERE user_id = ? FOR UPDATE";
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setLong(1, userId);
+            try (ResultSet resultSet = statement.executeQuery()) {
+                return resultSet.next() ? Optional.of(resultSet.getString("status")) : Optional.empty();
+            }
+        }
+    }
+
+    public int updateStatus(Long userId, String status) throws SQLException {
+        try (Connection connection = DatabaseConnection.getConnection()) {
+            return updateStatus(connection, userId, status);
+        }
+    }
+
+    public int updateStatus(Connection connection, Long userId, String status) throws SQLException {
+        String sql = "UPDATE user SET status = ? WHERE user_id = ? AND status <> ?";
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setString(1, status);
+            statement.setLong(2, userId);
+            statement.setString(3, status);
+            return statement.executeUpdate();
+        }
+    }
+
+    public int updatePassword(Long userId, String passwordHash) throws SQLException {
+        String sql = "UPDATE user SET password_hash = ? WHERE user_id = ?";
+        try (Connection connection = DatabaseConnection.getConnection();
+             PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setString(1, passwordHash);
+            statement.setLong(2, userId);
+            return statement.executeUpdate();
+        }
+    }
+
+    public int delete(Long userId) throws SQLException {
         String sql = "DELETE FROM user WHERE user_id = ?";
         try (Connection connection = DatabaseConnection.getConnection();
              PreparedStatement statement = connection.prepareStatement(sql)) {
-            statement.setInt(1, id);
+            statement.setLong(1, userId);
             return statement.executeUpdate();
         }
     }

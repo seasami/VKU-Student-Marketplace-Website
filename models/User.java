@@ -2,7 +2,7 @@ package models;
 
 import java.time.LocalDateTime;
 
-import org.mindrot.jbcrypt.BCrypt;
+import utilities.PasswordUtil;
 
 public class User {
     private Long userId;
@@ -28,7 +28,7 @@ public class User {
     public User(String username, String email, String password, String role) {
         this.username = username;
         this.email = email;
-        this.passwordHash = BCrypt.hashpw(password, BCrypt.gensalt());
+        this.passwordHash = PasswordUtil.hashPassword(password);
         this.role = role;
         this.status = "ACTIVE";
     }
