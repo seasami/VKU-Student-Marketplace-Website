@@ -23,7 +23,7 @@ public class Student extends User {
         this.faculty = faculty;
         this.major = major;
         this.phone = phone;
-        this.bio = bio;
+        this.bio = "";
     }
 
     public String getFullName() {
