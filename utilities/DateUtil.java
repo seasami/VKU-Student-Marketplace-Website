@@ -19,13 +19,12 @@ public class DateUtil {
     public static LocalDateTime now() {
         return LocalDateTime.now();
     }
-
-    public static String format(LocalDateTime dateTime) {
-        return dateTime.format(DATE_TIME_FORMATTER);
-    }
     
+    public static LocalDate formatDate(String date) {
+        return LocalDate.parse(date, DATE_FORMATTER);
+    }
 
-    public static String format(LocalDate date) {
-        return date.format(DATE_FORMATTER);
+    public static LocalDateTime formatDateTime(String dateTime) {
+        return LocalDateTime.parse(dateTime, DATE_TIME_FORMATTER);
     }
 }
