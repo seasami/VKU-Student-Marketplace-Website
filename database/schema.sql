@@ -168,6 +168,7 @@ CREATE TABLE market_order (
   quantity INT UNSIGNED NOT NULL DEFAULT 1,
   unit_price DECIMAL(12,2) NOT NULL,
   item_amount DECIMAL(12,2) NOT NULL,
+  stock_reserved_on_accept BOOLEAN NOT NULL DEFAULT FALSE,
   accepted_at DATETIME NULL,
   paid_at DATETIME NULL,
   buyer_confirmed_at DATETIME NULL,
