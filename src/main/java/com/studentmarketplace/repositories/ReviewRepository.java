@@ -87,13 +87,18 @@ public class ReviewRepository {
     }
 
     public Long insert(Review review) throws SQLException {
+        try (Connection connection = DatabaseConnection.getConnection()) {
+            return insert(connection, review);
+        }
+    }
+
+    public Long insert(Connection connection, Review review) throws SQLException {
         String sql = """
                 INSERT INTO review (order_id, buyer_id, seller_id, reviewer_id, reviewee_id, rating, comment)
                 SELECT mo.order_id, mo.buyer_id, mo.seller_id, ?, CASE WHEN mo.buyer_id = ? THEN mo.seller_id ELSE mo.buyer_id END, ?, ?
                 FROM market_order AS mo WHERE mo.order_id = ? AND mo.status = 'COMPLETED' AND ? IN (mo.buyer_id, mo.seller_id)
                 """;
-        try (Connection connection = DatabaseConnection.getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql, PreparedStatement.RETURN_GENERATED_KEYS)) {
+        try (PreparedStatement statement = connection.prepareStatement(sql, PreparedStatement.RETURN_GENERATED_KEYS)) {
             statement.setLong(1, review.getReviewerId());
             statement.setLong(2, review.getReviewerId());
             statement.setInt(3, review.getRating());

@@ -12,6 +12,172 @@ import java.util.Optional;
 import com.studentmarketplace.models.Product;
 
 public class ProductRepository {
+    private static final String AVAILABLE_LISTINGS = """
+            SELECT p.*, c.category_name, seller.username AS seller_name, cover.storage_path, cover.alt_text
+            FROM product p
+            JOIN category c ON c.category_id = p.category_id AND c.status = 'ACTIVE'
+            JOIN user seller ON seller.user_id = p.seller_id AND seller.status = 'ACTIVE'
+            LEFT JOIN product_image cover ON cover.image_id = (
+                SELECT i.image_id FROM product_image i WHERE i.product_id = p.product_id
+                ORDER BY i.sort_order, i.image_id LIMIT 1
+            )
+            WHERE p.status = 'ACTIVE' AND p.stock_quantity > 0
+            """;
+
+    public record Listing(Product product, String categoryName, String sellerName, String imagePath, String imageAlt) {}
+
+    public List<Listing> searchListings(String keyword, Long categoryId, BigDecimal minPrice, BigDecimal maxPrice,
+                                        String condition, int limit, long offset) throws SQLException {
+        List<Object> parameters = new ArrayList<>();
+        StringBuilder sql = new StringBuilder();
+        if (categoryId != null) {
+            sql.append("""
+                    WITH RECURSIVE selected_categories(category_id) AS (
+                        SELECT category_id FROM category WHERE category_id = ? AND status = 'ACTIVE'
+                        UNION DISTINCT
+                        SELECT c.category_id FROM category c
+                        JOIN selected_categories parent ON c.parent_id = parent.category_id
+                        WHERE c.status = 'ACTIVE'
+                    )
+                    """);
+            parameters.add(categoryId);
+        }
+        sql.append(AVAILABLE_LISTINGS);
+        if (keyword != null) {
+            String pattern = "%" + keyword.replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%";
+            sql.append(" AND (p.title LIKE ? ESCAPE '!' OR p.description LIKE ? ESCAPE '!')");
+            parameters.add(pattern);
+            parameters.add(pattern);
+        }
+        if (categoryId != null) {
+            sql.append(" AND p.category_id IN (SELECT category_id FROM selected_categories)");
+        }
+        if (minPrice != null) {
+            sql.append(" AND p.price >= ?");
+            parameters.add(minPrice);
+        }
+        if (maxPrice != null) {
+            sql.append(" AND p.price <= ?");
+            parameters.add(maxPrice);
+        }
+        if (condition != null) {
+            sql.append(" AND p.item_condition = ?");
+            parameters.add(condition);
+        }
+        sql.append(" ORDER BY p.created_at DESC, p.product_id DESC LIMIT ? OFFSET ?");
+        parameters.add(limit);
+        parameters.add(offset);
+
+        List<Listing> listings = new ArrayList<>();
+        try (Connection connection = DatabaseConnection.getConnection();
+             PreparedStatement statement = connection.prepareStatement(sql.toString())) {
+            for (int i = 0; i < parameters.size(); i++) {
+                statement.setObject(i + 1, parameters.get(i));
+            }
+            try (ResultSet resultSet = statement.executeQuery()) {
+                while (resultSet.next()) {
+                    listings.add(mapListing(resultSet));
+                }
+            }
+        }
+        return listings;
+    }
+
+    public Optional<Listing> findAvailableListing(Long id) throws SQLException {
+        try (Connection connection = DatabaseConnection.getConnection();
+             PreparedStatement statement = connection.prepareStatement(AVAILABLE_LISTINGS + " AND p.product_id = ?")) {
+            statement.setLong(1, id);
+            try (ResultSet resultSet = statement.executeQuery()) {
+                return resultSet.next() ? Optional.of(mapListing(resultSet)) : Optional.empty();
+            }
+        }
+    }
+
+    public Optional<Product> lockOwned(Connection connection, Long id, Long sellerId) throws SQLException {
+        try (PreparedStatement statement = connection.prepareStatement(
+                "SELECT * FROM product WHERE product_id = ? AND seller_id = ? FOR UPDATE")) {
+            statement.setLong(1, id);
+            statement.setLong(2, sellerId);
+            try (ResultSet result = statement.executeQuery()) {
+                return result.next() ? Optional.of(mapProduct(result)) : Optional.empty();
+            }
+        }
+    }
+
+    public int updateOwned(Product product) throws SQLException {
+        String sql = """
+                UPDATE product SET category_id = ?, title = ?, description = ?, price = ?,
+                    stock_quantity = ?, item_condition = ?
+                WHERE product_id = ? AND seller_id = ? AND status IN ('DRAFT','ACTIVE','HIDDEN')
+                  AND (stock_quantity = ? OR NOT EXISTS (
+                      SELECT 1 FROM market_order o WHERE o.product_id = product.product_id
+                      AND o.status IN ('PENDING_PAYMENT','PAID_BANK_TRANSFER','PAID_COD','AWAITING_CONFIRMATION','DISPUTED')
+                  ))
+                """;
+        try (Connection connection = DatabaseConnection.getConnection();
+             PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setLong(1, product.getCategoryId());
+            statement.setString(2, product.getTitle());
+            statement.setString(3, product.getDescription());
+            statement.setBigDecimal(4, product.getPrice());
+            statement.setInt(5, product.getStockQuantity());
+            statement.setString(6, product.getItemCondition());
+            statement.setLong(7, product.getProductId());
+            statement.setLong(8, product.getSellerId());
+            statement.setInt(9, product.getStockQuantity());
+            return statement.executeUpdate();
+        }
+    }
+
+    public int updateOwnedStatus(Long id, Long sellerId, String status) throws SQLException {
+        String sql = """
+                UPDATE product SET status = ?
+                WHERE product_id = ? AND seller_id = ? AND status IN ('DRAFT','ACTIVE','HIDDEN')
+                  AND (? <> 'ACTIVE' OR stock_quantity > 0)
+                  AND (? <> 'SOLD' OR NOT EXISTS (
+                      SELECT 1 FROM market_order o WHERE o.product_id = product.product_id
+                      AND o.status IN ('PENDING_PAYMENT','PAID_BANK_TRANSFER','PAID_COD','AWAITING_CONFIRMATION','DISPUTED')
+                  ))
+                """;
+        try (Connection connection = DatabaseConnection.getConnection();
+             PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setString(1, status);
+            statement.setLong(2, id);
+            statement.setLong(3, sellerId);
+            statement.setString(4, status);
+            statement.setString(5, status);
+            return statement.executeUpdate();
+        }
+    }
+
+    public int moderate(Long id, String status) throws SQLException {
+        String sql = """
+                UPDATE product p JOIN category c ON c.category_id = p.category_id
+                JOIN user seller ON seller.user_id = p.seller_id
+                SET p.status = ?
+                WHERE p.product_id = ? AND (
+                    (? = 'HIDDEN' AND p.status = 'ACTIVE')
+                    OR (? = 'ACTIVE' AND p.status = 'HIDDEN' AND p.stock_quantity > 0
+                        AND c.status = 'ACTIVE' AND seller.status = 'ACTIVE')
+                    OR (? = 'REMOVED' AND p.status IN ('DRAFT','ACTIVE','HIDDEN','SOLD'))
+                )
+                """;
+        try (Connection connection = DatabaseConnection.getConnection();
+             PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setString(1, status);
+            statement.setLong(2, id);
+            statement.setString(3, status);
+            statement.setString(4, status);
+            statement.setString(5, status);
+            return statement.executeUpdate();
+        }
+    }
+
+    private Listing mapListing(ResultSet resultSet) throws SQLException {
+        return new Listing(mapProduct(resultSet), resultSet.getString("category_name"),
+                resultSet.getString("seller_name"), resultSet.getString("storage_path"), resultSet.getString("alt_text"));
+    }
+
     public List<Product> all() throws SQLException {
         String sql = "SELECT * FROM product";
         List<Product> products = new ArrayList<>();

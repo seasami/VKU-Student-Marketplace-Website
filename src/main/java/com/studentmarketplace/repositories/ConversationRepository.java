@@ -11,6 +11,38 @@ import java.util.Optional;
 import com.studentmarketplace.models.Conversation;
 
 public class ConversationRepository {
+    public Optional<Conversation> findForOrder(com.studentmarketplace.models.MarketOrder order) throws SQLException {
+        try (Connection connection = DatabaseConnection.getConnection()) {
+            return findForOrder(connection, order);
+        }
+    }
+
+    public Optional<Conversation> findForOrder(Connection connection, com.studentmarketplace.models.MarketOrder order) throws SQLException {
+        String sql = "SELECT * FROM conversation WHERE product_id = ? AND buyer_id = ? AND seller_id = ?";
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setLong(1, order.getProductId());
+            statement.setLong(2, order.getBuyerId());
+            statement.setLong(3, order.getSellerId());
+            try (ResultSet row = statement.executeQuery()) {
+                return row.next() ? Optional.of(mapConversation(row)) : Optional.empty();
+            }
+        }
+    }
+
+    public void ensureForOrder(Connection connection, com.studentmarketplace.models.MarketOrder order) throws SQLException {
+        String sql = """
+                INSERT INTO conversation (product_id, buyer_id, seller_id, order_id) VALUES (?, ?, ?, ?)
+                ON DUPLICATE KEY UPDATE order_id = COALESCE(conversation.order_id, ?)
+                """;
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setLong(1, order.getProductId());
+            statement.setLong(2, order.getBuyerId());
+            statement.setLong(3, order.getSellerId());
+            statement.setLong(4, order.getOrderId());
+            statement.setLong(5, order.getOrderId());
+            statement.executeUpdate();
+        }
+    }
     public Optional<Conversation> findById(Long id) throws SQLException {
         String sql = "SELECT * FROM conversation WHERE conversation_id = ?";
         try (Connection connection = DatabaseConnection.getConnection();

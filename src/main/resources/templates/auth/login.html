@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="vi">
+<html lang="vi" xmlns:th="http://www.thymeleaf.org">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -8,13 +8,7 @@
     <script type="module" src="/js/marketplace.js"></script>
 </head>
 <body>
-    <header class="site-header">
-        <a class="brand" href="/login">
-            <img class="brand-logo" src="/images/logo.png" alt="VKU" width="1200" height="613">
-            <span>Student Marketplace</span>
-        </a>
-        <a class="secondary" href="/register">Đăng ký</a>
-    </header>
+    <header th:replace="~{layout/header :: siteHeader(@{/login}, ~{layout/header :: actionLink(@{/register}, 'Đăng ký')})}"></header>
     <main class="auth-layout">
         <section class="auth-panel" aria-labelledby="login-title">
             <h1 id="login-title">Đăng nhập</h1>

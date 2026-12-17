@@ -1,30 +1,24 @@
 <!doctype html>
-<html lang="vi">
+<html lang="vi" xmlns:th="http://www.thymeleaf.org">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Hồ sơ sinh viên · VKU Student Marketplace</title>
+    <title>Hồ sơ quản trị viên · VKU Student Marketplace</title>
     <link rel="stylesheet" href="/css/marketplace.css">
     <script type="module" src="/js/marketplace.js"></script>
 </head>
 <body>
-    <header class="site-header">
-        <span class="brand">
-            <img class="brand-logo" src="/images/logo.png" alt="VKU" width="1200" height="613">
-            <span>Student Marketplace</span>
-        </span>
-        <button class="secondary" type="button" data-logout>Đăng xuất</button>
-    </header>
+    <header th:replace="~{layout/header :: siteHeader(null, ~{layout/header :: adminActions})}"></header>
     <main class="profile-layout">
         <div class="intro">
-            <h1>Hồ sơ sinh viên</h1>
-            <p>Điền các trường bắt buộc để sử dụng chức năng của sàn.</p>
+            <h1>Hồ sơ quản trị viên</h1>
+            <p>Điền các trường bắt buộc để sử dụng chức năng quản trị.</p>
         </div>
         <section class="card" aria-label="Thông tin hồ sơ">
             <p class="status" role="status" aria-live="polite">Đang tải hồ sơ…</p>
-            <form data-profile="students">
-                <fieldset class="profile-fields" aria-labelledby="student-personal student-study" disabled>
-                    <h2 class="full-width" id="student-personal">Thông tin cá nhân</h2>
+            <form data-profile="admins">
+                <fieldset class="profile-fields" aria-labelledby="admin-personal admin-work" disabled>
+                    <h2 class="full-width" id="admin-personal">Thông tin cá nhân</h2>
                     <label>Họ tên <input name="fullName" autocomplete="name" maxlength="160" required></label>
                     <label>Giới tính
                         <select name="gender" required>
@@ -40,13 +34,9 @@
                     <label>Số điện thoại
                         <input name="phone" type="tel" autocomplete="tel" maxlength="10" required>
                     </label>
-                    <label class="full-width">Tiểu sử <span class="hint">(không bắt buộc)</span>
-                        <textarea name="bio" rows="4" maxlength="500"></textarea>
-                    </label>
-                    <h2 class="full-width profile-group" id="student-study">Thông tin học tập</h2>
-                    <label>Mã sinh viên <input name="studentCode" maxlength="10" required></label>
-                    <label>Khoa <input name="faculty" maxlength="120" required></label>
-                    <label>Ngành học <input name="major" maxlength="120" required></label>
+                    <h2 class="full-width profile-group" id="admin-work">Thông tin công tác</h2>
+                    <label>Mã quản trị viên <input name="adminCode" maxlength="40" required></label>
+                    <label>Phòng ban <input name="department" maxlength="120" required></label>
                     <div class="full-width form-actions"><button type="submit">Lưu hồ sơ</button></div>
                 </fieldset>
             </form>

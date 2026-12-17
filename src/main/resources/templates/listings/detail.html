@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="vi" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Chi tiết tin đăng · VKU Student Marketplace</title>
+    <link rel="stylesheet" href="/css/marketplace.css">
+    <link rel="stylesheet" href="/css/listings.css">
+    <script type="module" src="/js/listings.js"></script>
+</head>
+<body>
+    <header th:replace="~{layout/header :: siteHeader(@{/marketplace}, ~{layout/header :: marketplaceActions(${studentViewer})})}"></header>
+    <main class="catalog-layout" data-listing-detail>
+        <a class="back-to-list" href="/marketplace" data-back-to-list>← Quay lại danh sách tin</a>
+        <p class="status" role="status" aria-live="polite">Đang tải tin đăng…</p>
+        <article class="listing-detail" data-article hidden>
+            <div class="listing-gallery" data-gallery></div>
+            <div class="card detail-info">
+                <p class="listing-meta" data-category></p>
+                <h1 data-title></h1>
+                <p class="listing-price" data-price></p>
+                <button th:if="${studentViewer}" type="button" class="secondary listing-favorite"
+                        data-favorite-button aria-pressed="false" disabled>Lưu vào yêu thích</button>
+                <form th:if="${studentViewer}" class="purchase-form" data-purchase-form hidden>
+                    <label>Số lượng <input name="quantity" type="number" min="1" value="1" required></label>
+                    <label>Thanh toán mô phỏng
+                        <select name="paymentMethod">
+                            <option value="COD">Tiền mặt (COD)</option>
+                            <option value="BANK_TRANSFER">Chuyển khoản</option>
+                        </select>
+                    </label>
+                    <button type="submit">Gửi yêu cầu mua</button>
+                </form>
+                <dl class="listing-facts" data-facts></dl>
+                <div class="marketplace-actions">
+                    <a data-report-listing hidden>Báo cáo tin</a>
+                    <a data-report-seller hidden>Báo cáo người bán</a>
+                </div>
+                <h2>Mô tả</h2>
+                <p class="listing-description" data-description></p>
+                <section data-specifications hidden>
+                    <h2>Thông tin bổ sung</h2>
+                    <dl class="listing-facts" data-extra-facts></dl>
+                </section>
+            </div>
+        </article>
+    </main>
+</body>
+</html>

@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="vi" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Gửi báo cáo · VKU Student Marketplace</title>
+    <link rel="stylesheet" href="/css/marketplace.css">
+    <link rel="stylesheet" href="/css/listings.css">
+    <link rel="stylesheet" href="/css/moderation.css">
+    <script type="module" src="/js/moderation.js"></script>
+</head>
+<body>
+    <header th:replace="~{layout/header :: siteHeader(@{/marketplace}, ~{layout/header :: marketplaceActions(${studentViewer})})}"></header>
+    <main class="catalog-layout report-layout">
+        <h1>Gửi báo cáo</h1>
+        <p class="status" role="status" aria-live="polite" hidden></p>
+        <form class="card moderation-form" data-report-form>
+            <label>Đối tượng
+                <select name="type">
+                    <option value="USER">Tài khoản</option>
+                    <option value="PRODUCT">Tin đăng</option>
+                </select>
+            </label>
+            <label data-target="USER">Tên người dùng <input name="username" maxlength="100" required></label>
+            <label data-target="PRODUCT" hidden>Mã tin đăng
+                <input name="productId" inputmode="numeric" pattern="[0-9]{1,19}" required disabled>
+            </label>
+            <label>Lý do <input name="reason" maxlength="120" required></label>
+            <label>Mô tả thêm (không bắt buộc) <textarea name="details" maxlength="5000" rows="5"></textarea></label>
+            <div class="marketplace-actions">
+                <button type="submit">Gửi báo cáo</button>
+                <a href="/marketplace">Về danh sách tin</a>
+            </div>
+        </form>
+    </main>
+</body>
+</html>

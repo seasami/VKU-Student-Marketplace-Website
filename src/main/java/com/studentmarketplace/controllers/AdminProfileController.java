@@ -1,14 +1,12 @@
 package com.studentmarketplace.controllers;
 
-import java.net.URI;
 import java.sql.SQLException;
 import java.time.LocalDate;
 
 import jakarta.servlet.http.HttpServletRequest;
-import org.springframework.core.io.ClassPathResource;
-import org.springframework.core.io.Resource;
+import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.http.CacheControl;
-import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -16,6 +14,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.servlet.ModelAndView;
 
 import com.studentmarketplace.services.AdminService;
 import com.studentmarketplace.services.AuthService;
@@ -29,7 +28,7 @@ public class AdminProfileController {
 
     public record ProfileView(String userId, AdminService.MyProfile profile) {}
 
-    public record ProfileResult(String message) {}
+    public record ProfileResult(String message, String nextPage) {}
 
     private final AdminService adminService;
     private final AuthService authService;
@@ -41,13 +40,10 @@ public class AdminProfileController {
 
     @GetMapping(path = {"/admin-profile", "/views/admin-profile", "/views/admin-profile/",
             "/views/admin-profile/index.html"}, produces = MediaType.TEXT_HTML_VALUE)
-    public ResponseEntity<Resource> showPage(HttpServletRequest request) throws SQLException {
-        if (!authService.isAdmin(request)) {
-            return ResponseEntity.status(HttpStatus.FOUND).cacheControl(CacheControl.noStore())
-                    .location(URI.create(request.getContextPath() + "/access-denied")).build();
-        }
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).contentType(MediaType.TEXT_HTML)
-                .body(new ClassPathResource("views/admin-profile/index.html"));
+    public ModelAndView showPage(HttpServletRequest request, HttpServletResponse response) throws SQLException {
+        boolean allowed = authService.isAdmin(request);
+        response.setHeader(HttpHeaders.CACHE_CONTROL, CacheControl.noStore().getHeaderValue());
+        return new ModelAndView(allowed ? "admin/profile" : "redirect:/access-denied");
     }
 
     @GetMapping(path = "/api/admins/me", produces = MediaType.APPLICATION_JSON_VALUE)
@@ -72,8 +68,10 @@ public class AdminProfileController {
         ValidationUtil.requireText(input.phone(), "Số điện thoại", 10);
         ValidationUtil.requirePhoneNumber(input.phone());
 
+        boolean wasComplete = authService.hasCompletedProfile(request);
         boolean updated = adminService.updateProfile(userId, input.fullName().strip(), input.gender(), dob,
                 input.adminCode().strip(), input.department().strip(), input.phone(), request, authService);
-        return new ProfileResult(updated ? "Đã lưu hồ sơ quản trị viên." : "Hồ sơ quản trị viên không có thay đổi.");
+        String nextPage = updated && !wasComplete && authService.hasCompletedProfile(request) ? "/marketplace" : null;
+        return new ProfileResult(updated ? "Đã lưu hồ sơ quản trị viên." : "Hồ sơ quản trị viên không có thay đổi.", nextPage);
     }
 }

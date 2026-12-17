@@ -3,8 +3,9 @@ package com.studentmarketplace.controllers;
 import java.sql.SQLException;
 
 import jakarta.servlet.http.HttpServletRequest;
-import org.springframework.core.io.ClassPathResource;
-import org.springframework.core.io.Resource;
+import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.http.CacheControl;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -30,14 +31,16 @@ public class LoginController {
     }
 
     @GetMapping("/")
-    public ModelAndView home() {
-        return new ModelAndView("redirect:/login");
+    public ModelAndView home(HttpServletRequest request, HttpServletResponse response) throws SQLException {
+        response.setHeader(HttpHeaders.CACHE_CONTROL, CacheControl.noStore().getHeaderValue());
+        return new ModelAndView("redirect:" + landingPage(request));
     }
 
     @GetMapping(path = {"/login", "/views/login/index.html"}, produces = MediaType.TEXT_HTML_VALUE)
-    public ResponseEntity<Resource> showPage() {
-        return ResponseEntity.ok().contentType(MediaType.TEXT_HTML)
-                .body(new ClassPathResource("views/login/index.html"));
+    public ModelAndView showPage(HttpServletRequest request, HttpServletResponse response) throws SQLException {
+        response.setHeader(HttpHeaders.CACHE_CONTROL, CacheControl.noStore().getHeaderValue());
+        String page = landingPage(request);
+        return new ModelAndView("/login".equals(page) ? "auth/login" : "redirect:" + page);
     }
 
     @PostMapping(path = "/api/auth/login", consumes = MediaType.APPLICATION_JSON_VALUE,
@@ -53,11 +56,19 @@ public class LoginController {
                     .body(new LoginResult("Tên người dùng hoặc mật khẩu không đúng.", null));
             case ACCOUNT_INACTIVE -> ResponseEntity.status(HttpStatus.FORBIDDEN)
                     .body(new LoginResult("Tài khoản đang bị khóa hoặc đã bị vô hiệu hóa.", null));
-            case SUCCESS -> {
-                String page = authService.isAdmin(request) ? "admin-profile" : "student-profile";
-                yield ResponseEntity.ok(new LoginResult("Đăng nhập thành công.", "/" + page));
-            }
+            case SUCCESS -> ResponseEntity.ok(new LoginResult("Đăng nhập thành công.", landingPage(request)));
         };
+    }
+
+    private String landingPage(HttpServletRequest request) throws SQLException {
+        var profile = authService.getSessionProfile(request);
+        if (profile.isEmpty()) {
+            return "/login";
+        }
+        if (profile.get().completed()) {
+            return "/marketplace";
+        }
+        return "ADMIN".equals(profile.get().role()) ? "/admin-profile" : "/student-profile";
     }
 
     @PostMapping(path = "/api/auth/logout", consumes = MediaType.APPLICATION_JSON_VALUE)

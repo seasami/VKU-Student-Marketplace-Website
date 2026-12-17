@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="vi" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Chi tiết giao dịch · VKU Student Marketplace</title>
+    <link rel="stylesheet" href="/css/marketplace.css">
+    <link rel="stylesheet" href="/css/listings.css">
+    <link rel="stylesheet" href="/css/orders.css">
+    <script type="module" src="/js/orders.js"></script>
+</head>
+<body>
+    <header th:replace="~{layout/header :: siteHeader(@{/marketplace}, ~{layout/header :: marketplaceActions(true)})}"></header>
+    <main class="catalog-layout" data-order-detail>
+        <div class="manage-heading">
+            <a href="/marketplace/orders">← Giao dịch của tôi</a>
+            <button type="button" class="secondary" data-reload>Làm mới</button>
+        </div>
+        <p class="status" role="status" aria-live="polite">Đang tải giao dịch…</p>
+        <div class="order-columns" data-order-content hidden>
+            <div class="order-stack">
+                <section class="card" aria-label="Thông tin giao dịch">
+                    <p class="listing-meta" data-trade-status></p>
+                    <h1 data-order-title></h1>
+                    <dl class="listing-facts" data-trade-facts></dl>
+                    <div class="marketplace-actions" data-trade-actions></div>
+                    <form class="order-form" data-cancel-form hidden>
+                        <label>Lý do hủy (không bắt buộc)<textarea name="reason" maxlength="500" rows="2"></textarea></label>
+                        <div class="marketplace-actions">
+                            <button type="submit">Xác nhận hủy</button>
+                            <button type="button" class="secondary" data-close-cancel>Quay lại</button>
+                        </div>
+                    </form>
+                </section>
+                <section class="card">
+                    <h2>Lịch sử trạng thái</h2>
+                    <ol class="order-history" data-history></ol>
+                </section>
+                <section class="card" data-review-section hidden>
+                    <h2>Đánh giá giao dịch</h2>
+                    <p data-saved-review hidden></p>
+                    <form class="order-form" data-review-form hidden>
+                        <label>Điểm đánh giá
+                            <select name="rating" required>
+                                <option value="5">5 sao</option><option value="4">4 sao</option>
+                                <option value="3">3 sao</option><option value="2">2 sao</option><option value="1">1 sao</option>
+                            </select>
+                        </label>
+                        <label>Nhận xét (không bắt buộc)<textarea name="comment" rows="3" maxlength="1000"></textarea></label>
+                        <button type="submit">Gửi đánh giá</button>
+                    </form>
+                </section>
+            </div>
+            <section class="card">
+                <h2>Trao đổi</h2>
+                <div class="order-chat" data-messages></div>
+                <form class="order-form" data-message-form hidden>
+                    <label>Tin nhắn<textarea name="body" rows="3" maxlength="2000" required></textarea></label>
+                    <button type="submit">Gửi tin nhắn</button>
+                </form>
+                <p class="hint" data-chat-closed hidden>Cuộc trò chuyện chỉ còn để xem.</p>
+            </section>
+        </div>
+    </main>
+</body>
+</html>

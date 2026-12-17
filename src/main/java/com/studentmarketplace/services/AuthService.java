@@ -31,6 +31,13 @@ public class AuthService {
     }
 
     private record LoginSession(Long userId, long version) implements Serializable {}
+    public record SessionProfile(String role, boolean completed) {}
+
+    private static class ProfileIncompleteException extends IllegalStateException {
+        ProfileIncompleteException(String message) {
+            super(message);
+        }
+    }
 
     public static class LoginRequiredException extends SecurityException {
         public LoginRequiredException() {
@@ -43,12 +50,21 @@ public class AuthService {
     private final StudentRepository studentRepository = new StudentRepository();
     private final AdminRepository adminRepository = new AdminRepository();
     private final RegistrationVerification registrationVerification;
+    private final boolean registrationVerificationEnabled;
 
-    public AuthService(RegistrationVerification registrationVerification) {
+    public AuthService(RegistrationVerification registrationVerification, boolean registrationVerificationEnabled) {
         this.registrationVerification = registrationVerification;
+        this.registrationVerificationEnabled = registrationVerificationEnabled;
+    }
+
+    public boolean isRegistrationVerificationEnabled() {
+        return registrationVerificationEnabled;
     }
 
     public void sendRegistrationCode(HttpServletRequest request, String email) {
+        if (!registrationVerificationEnabled) {
+            throw new IllegalStateException("Chức năng gửi mã xác nhận đang tạm tắt.");
+        }
         String address = ValidationUtil.requireVkuEmail(email);
         registrationVerification.sendCode(request.getSession(), address);
     }
@@ -56,6 +72,9 @@ public class AuthService {
     public Long register(HttpServletRequest request, String username, String email, String password, String code)
             throws SQLException {
         String address = ValidationUtil.requireVkuEmail(email);
+        if (!registrationVerificationEnabled) {
+            return userService.createStudentAccount(username, address, password);
+        }
         HttpSession session = request.getSession(false);
         if (session == null) {
             throw new IllegalArgumentException("Hãy yêu cầu mã xác nhận email trước khi đăng ký.");
@@ -103,6 +122,24 @@ public class AuthService {
         return findActiveSessionUser(request).filter(user -> ADMIN.equals(user.getRole())).isPresent();
     }
 
+    public Optional<SessionProfile> getSessionProfile(HttpServletRequest request) throws SQLException {
+        var account = findActiveSessionUser(request);
+        if (account.isEmpty()) {
+            return Optional.empty();
+        }
+        User user = account.get();
+        try {
+            requireProfileCompleted(user);
+            return Optional.of(new SessionProfile(user.getRole(), true));
+        } catch (ProfileIncompleteException exception) {
+            return Optional.of(new SessionProfile(user.getRole(), false));
+        }
+    }
+
+    public boolean hasCompletedProfile(HttpServletRequest request) throws SQLException {
+        return getSessionProfile(request).map(SessionProfile::completed).orElse(false);
+    }
+
     public Optional<String> getAccountStatus(HttpServletRequest request) throws SQLException {
         return findSessionUser(request).map(User::getStatus);
     }
@@ -122,12 +159,13 @@ public class AuthService {
         }
     }
 
-    void requireAdmin(HttpServletRequest request, String action) throws SQLException {
+    Long requireAdmin(HttpServletRequest request, String action) throws SQLException {
         User user = requireActiveAccount(request);
         if (!ADMIN.equals(user.getRole())) {
             throw new SecurityException("Chỉ quản trị viên mới có quyền " + action + ".");
         }
         requireProfileCompleted(user);
+        return user.getUserId();
     }
 
     public Long requireProfileCompleted(HttpServletRequest request) throws SQLException {
@@ -136,11 +174,20 @@ public class AuthService {
         return user.getUserId();
     }
 
+    public Long requireStudentProfile(HttpServletRequest request) throws SQLException {
+        User user = requireActiveAccount(request);
+        if (!STUDENT.equals(user.getRole())) {
+            throw new SecurityException("Chức năng này dành cho sinh viên.");
+        }
+        requireProfileCompleted(user);
+        return user.getUserId();
+    }
+
     private void requireProfileCompleted(User user) throws SQLException {
         List<String> missing = new ArrayList<>();
         if (STUDENT.equals(user.getRole())) {
             Student profile = studentRepository.findById(user.getUserId())
-                    .orElseThrow(() -> new IllegalStateException("Tài khoản của bạn chưa có hồ sơ sinh viên. Hãy cập nhật hồ sơ của mình."));
+                    .orElseThrow(() -> new ProfileIncompleteException("Tài khoản của bạn chưa có hồ sơ sinh viên. Hãy cập nhật hồ sơ của mình."));
             addMissing(missing, profile.getFullName(), "họ tên");
             addMissing(missing, profile.getGender(), "giới tính");
             if (profile.getDob() == null) {
@@ -152,7 +199,7 @@ public class AuthService {
             addMissing(missing, profile.getPhone(), "số điện thoại");
         } else if (ADMIN.equals(user.getRole())) {
             Admin profile = adminRepository.findById(user.getUserId())
-                    .orElseThrow(() -> new IllegalStateException("Tài khoản của bạn chưa có hồ sơ quản trị viên. Hãy cập nhật hồ sơ của mình."));
+                    .orElseThrow(() -> new ProfileIncompleteException("Tài khoản của bạn chưa có hồ sơ quản trị viên. Hãy cập nhật hồ sơ của mình."));
             addMissing(missing, profile.getFullName(), "họ tên");
             addMissing(missing, profile.getGender(), "giới tính");
             if (profile.getDob() == null) {
@@ -165,7 +212,7 @@ public class AuthService {
             throw new SecurityException("Vai trò tài khoản không hợp lệ để kiểm tra hồ sơ.");
         }
         if (!missing.isEmpty()) {
-            throw new IllegalStateException("Vui lòng bổ sung thông tin hồ sơ còn thiếu (" + String.join(", ", missing) + ").");
+            throw new ProfileIncompleteException("Vui lòng bổ sung thông tin hồ sơ còn thiếu (" + String.join(", ", missing) + ").");
         }
     }
 

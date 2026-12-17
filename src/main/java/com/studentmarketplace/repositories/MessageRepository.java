@@ -43,9 +43,14 @@ public class MessageRepository {
     }
 
     public Long insert(Message message) throws SQLException {
+        try (Connection connection = DatabaseConnection.getConnection()) {
+            return insert(connection, message);
+        }
+    }
+
+    public Long insert(Connection connection, Message message) throws SQLException {
         String sql = "INSERT INTO message (conversation_id, buyer_id, seller_id, sender_id, body) VALUES (?, ?, ?, ?, ?)";
-        try (Connection connection = DatabaseConnection.getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
+        try (PreparedStatement statement = connection.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
             statement.setLong(1, message.getConversationId());
             statement.setLong(2, message.getBuyerId());
             statement.setLong(3, message.getSellerId());

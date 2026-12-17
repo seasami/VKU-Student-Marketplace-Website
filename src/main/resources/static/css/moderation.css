@@ -1,0 +1,14 @@
+.report-layout { max-width: 40rem; }
+.report-layout .moderation-form, .moderation-tabs { margin-top: 1.1rem; }
+.moderation-tabs { margin-bottom: 1rem; }
+.moderation-tabs [aria-current="page"] { background: var(--accent); color: #fff; }
+.moderation-toolbar { display: flex; flex-wrap: wrap; align-items: end; gap: 0.9rem; margin-bottom: 1rem; }
+.moderation-toolbar label:first-child { flex: 1 1 16rem; }
+.moderation-form { display: grid; gap: 0.85rem; }
+.moderation-editor { margin-bottom: 1rem; }
+.moderation-editor form { margin-top: 0.8rem; }
+.moderation-row { display: grid; gap: 0.75rem; overflow-wrap: anywhere; }
+.moderation-row p { margin: 0; }
+.moderation-row select { width: auto; min-width: 10rem; }
+.moderation-row .case-detail { white-space: pre-wrap; }
+.report-resolution { display: grid; gap: 0.7rem; }

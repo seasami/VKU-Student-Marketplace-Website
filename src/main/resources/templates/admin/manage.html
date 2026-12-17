@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="vi" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Quản trị · VKU Student Marketplace</title>
+    <link rel="stylesheet" href="/css/marketplace.css">
+    <link rel="stylesheet" href="/css/listings.css">
+    <link rel="stylesheet" href="/css/moderation.css">
+    <script type="module" src="/js/moderation.js"></script>
+</head>
+<body>
+    <header th:replace="~{layout/header :: siteHeader(@{/marketplace}, ~{layout/header :: marketplaceActions(false)})}"></header>
+    <main class="catalog-layout" data-admin-panel>
+        <h1>Quản trị</h1>
+        <nav class="marketplace-actions moderation-tabs" aria-label="Mục quản trị">
+            <a class="secondary" href="#reports" data-tab="reports">Báo cáo</a>
+            <a class="secondary" href="#categories" data-tab="categories">Danh mục</a>
+            <a class="secondary" href="#accounts" data-tab="accounts">Tài khoản</a>
+            <a class="secondary" href="#listings" data-tab="listings">Tin đăng</a>
+        </nav>
+        <div class="card moderation-toolbar">
+            <label>Tìm trong mục này <input type="search" data-admin-search placeholder="Nhập mã, tên hoặc nội dung"></label>
+            <label data-report-filter>Trạng thái báo cáo
+                <select data-report-status>
+                    <option value="">Tất cả</option>
+                    <option value="PENDING">Chờ xử lý</option>
+                    <option value="IN_PROGRESS">Đang xử lý</option>
+                    <option value="RESOLVED">Đã xử lý</option>
+                    <option value="DISMISSED">Bác bỏ</option>
+                </select>
+            </label>
+            <button type="button" data-new-item hidden>Thêm mới</button>
+        </div>
+        <p class="status" role="status" aria-live="polite">Đang tải dữ liệu…</p>
+        <section class="card moderation-editor" data-category-editor hidden>
+            <h2 data-category-title>Thêm danh mục</h2>
+            <form class="moderation-form" data-category-form>
+                <label>Tên danh mục <input name="name" maxlength="100" required></label>
+                <label>Danh mục cha <select name="parentId"><option value="">Danh mục gốc</option></select></label>
+                <label>Trạng thái
+                    <select name="status"><option value="ACTIVE">Hoạt động</option><option value="INACTIVE">Ngừng hoạt động</option></select>
+                </label>
+                <label>Mô tả <textarea name="description" maxlength="500" rows="3"></textarea></label>
+                <div class="marketplace-actions">
+                    <button type="submit">Lưu danh mục</button>
+                    <button class="secondary" type="button" data-close-editor>Đóng</button>
+                </div>
+            </form>
+        </section>
+        <section class="card moderation-editor" data-account-editor hidden>
+            <h2>Thêm tài khoản</h2>
+            <form class="moderation-form" data-account-form>
+                <label>Tên người dùng <input name="username" maxlength="100" required></label>
+                <label>Email <input name="email" type="email" maxlength="254" required></label>
+                <label>Mật khẩu <input name="password" type="password" minlength="8" autocomplete="new-password" required></label>
+                <label>Vai trò
+                    <select name="role"><option value="STUDENT">Sinh viên</option><option value="ADMIN">Quản trị viên</option></select>
+                </label>
+                <div class="marketplace-actions">
+                    <button type="submit">Tạo tài khoản</button>
+                    <button class="secondary" type="button" data-close-editor>Đóng</button>
+                </div>
+            </form>
+        </section>
+        <div class="manage-list" data-admin-results></div>
+    </main>
+</body>
+</html>

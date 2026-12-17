@@ -24,8 +24,9 @@ public class MarketplaceApplication {
     }
 
     @Bean
-    AuthService authService(RegistrationVerification registrationVerification) {
-        return new AuthService(registrationVerification);
+    AuthService authService(RegistrationVerification registrationVerification,
+                            @Value("${REGISTRATION_EMAIL_VERIFICATION_ENABLED:false}") boolean verificationEnabled) {
+        return new AuthService(registrationVerification, verificationEnabled);
     }
 
     @Bean

@@ -12,6 +12,59 @@ import java.util.Optional;
 import com.studentmarketplace.models.MarketOrder;
 
 public class MarketOrderRepository {
+    public record ListedOrder(MarketOrder order, String productTitle, String counterparty) {}
+
+    public List<ListedOrder> listForParty(Long userId) throws SQLException {
+        String sql = """
+                SELECT mo.*, p.title AS product_title, other.username AS counterparty
+                FROM market_order mo JOIN product p ON p.product_id = mo.product_id
+                JOIN user other ON other.user_id = IF(mo.buyer_id = ?, mo.seller_id, mo.buyer_id)
+                WHERE ? IN (mo.buyer_id, mo.seller_id)
+                ORDER BY mo.created_at DESC, mo.order_id DESC
+                """;
+        List<ListedOrder> result = new ArrayList<>();
+        try (Connection connection = DatabaseConnection.getConnection();
+             PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setLong(1, userId);
+            statement.setLong(2, userId);
+            try (ResultSet rows = statement.executeQuery()) {
+                while (rows.next()) {
+                    result.add(new ListedOrder(mapMarketOrder(rows), rows.getString("product_title"),
+                            rows.getString("counterparty")));
+                }
+            }
+        }
+        return result;
+    }
+
+    public Optional<ListedOrder> findForParty(Long id, Long userId) throws SQLException {
+        String sql = """
+                SELECT mo.*, p.title AS product_title, other.username AS counterparty
+                FROM market_order mo JOIN product p ON p.product_id = mo.product_id
+                JOIN user other ON other.user_id = IF(mo.buyer_id = ?, mo.seller_id, mo.buyer_id)
+                WHERE mo.order_id = ? AND ? IN (mo.buyer_id, mo.seller_id)
+                """;
+        try (Connection connection = DatabaseConnection.getConnection();
+             PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setLong(1, userId);
+            statement.setLong(2, id);
+            statement.setLong(3, userId);
+            try (ResultSet row = statement.executeQuery()) {
+                return row.next() ? Optional.of(new ListedOrder(mapMarketOrder(row), row.getString("product_title"),
+                        row.getString("counterparty"))) : Optional.empty();
+            }
+        }
+    }
+
+    public Optional<MarketOrder> lockOrder(Connection connection, Long id) throws SQLException {
+        try (PreparedStatement statement = connection.prepareStatement("SELECT * FROM market_order WHERE order_id = ? FOR UPDATE")) {
+            statement.setLong(1, id);
+            try (ResultSet row = statement.executeQuery()) {
+                return row.next() ? Optional.of(mapMarketOrder(row)) : Optional.empty();
+            }
+        }
+    }
+
     public List<MarketOrder> all() throws SQLException {
         String sql = "SELECT * FROM market_order";
         List<MarketOrder> marketOrders = new ArrayList<>();
@@ -70,19 +123,27 @@ public class MarketOrderRepository {
     }
 
     public Long insert(MarketOrder marketOrder) throws SQLException {
+        try (Connection connection = DatabaseConnection.getConnection()) {
+            return insert(connection, marketOrder);
+        }
+    }
+
+    public Long insert(Connection connection, MarketOrder marketOrder) throws SQLException {
         String sql = """
                 INSERT INTO market_order
                     (product_id, buyer_id, seller_id, payment_method, quantity, unit_price, item_amount)
                 SELECT p.product_id, ?, p.seller_id, ?, ?, p.price, p.price * ?
                 FROM product AS p
+                JOIN category c ON c.category_id = p.category_id AND c.status = 'ACTIVE'
+                JOIN user seller ON seller.user_id = p.seller_id AND seller.status = 'ACTIVE'
                 WHERE p.product_id = ?
                   AND p.status = 'ACTIVE'
                   AND p.seller_id <> ?
                   AND ? > 0
                   AND p.stock_quantity >= ?
+                  AND p.price * ? <= 9999999999.99
                 """;
-        try (Connection connection = DatabaseConnection.getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql, PreparedStatement.RETURN_GENERATED_KEYS)) {
+        try (PreparedStatement statement = connection.prepareStatement(sql, PreparedStatement.RETURN_GENERATED_KEYS)) {
             statement.setLong(1, marketOrder.getBuyerId());
             statement.setString(2, marketOrder.getPaymentMethod());
             statement.setInt(3, marketOrder.getQuantity());
@@ -91,9 +152,10 @@ public class MarketOrderRepository {
             statement.setLong(6, marketOrder.getBuyerId());
             statement.setInt(7, marketOrder.getQuantity());
             statement.setInt(8, marketOrder.getQuantity());
+            statement.setInt(9, marketOrder.getQuantity());
             int affectedRows = statement.executeUpdate();
             if (affectedRows == 0) {
-                throw new SQLException("Sản phẩm không đủ điều kiện đặt mua hoặc không đủ số lượng.");
+                throw new IllegalStateException("Tin không còn bán, không đủ số lượng hoặc tổng giá vượt giới hạn.");
             }
             try (ResultSet generatedKeys = statement.getGeneratedKeys()) {
                 if (generatedKeys.next()) {
@@ -106,6 +168,12 @@ public class MarketOrderRepository {
     }
 
     public boolean acceptOrder(Long orderId, Long sellerId) throws SQLException {
+        try (Connection connection = DatabaseConnection.getConnection()) {
+            return acceptOrder(connection, orderId, sellerId);
+        }
+    }
+
+    public boolean acceptOrder(Connection connection, Long orderId, Long sellerId) throws SQLException {
         String sql = """
                 UPDATE market_order AS mo
                 JOIN product AS p ON p.product_id = mo.product_id
@@ -117,10 +185,10 @@ public class MarketOrderRepository {
                   AND mo.seller_id = ?
                   AND mo.status = 'PENDING_SELLER'
                   AND p.status = 'ACTIVE'
+                  AND EXISTS (SELECT 1 FROM category c WHERE c.category_id = p.category_id AND c.status = 'ACTIVE')
                   AND p.stock_quantity >= mo.quantity
                 """;
-        try (Connection connection = DatabaseConnection.getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql)) {
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setLong(1, orderId);
             statement.setLong(2, sellerId);
             return statement.executeUpdate() > 0;
@@ -138,9 +206,14 @@ public class MarketOrderRepository {
     }
 
     public int rejectOrder(Long orderId, Long sellerId) throws SQLException {
+        try (Connection connection = DatabaseConnection.getConnection()) {
+            return rejectOrder(connection, orderId, sellerId);
+        }
+    }
+
+    public int rejectOrder(Connection connection, Long orderId, Long sellerId) throws SQLException {
         String sql = "UPDATE market_order SET status = 'REJECTED' WHERE order_id = ? AND seller_id = ? AND status = 'PENDING_SELLER'";
-        try (Connection connection = DatabaseConnection.getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql)) {
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setLong(1, orderId);
             statement.setLong(2, sellerId);
             return statement.executeUpdate();
@@ -148,6 +221,12 @@ public class MarketOrderRepository {
     }
 
     public boolean cancelOrder(Long orderId, Long actorId, String cancelReason) throws SQLException {
+        try (Connection connection = DatabaseConnection.getConnection()) {
+            return cancelOrder(connection, orderId, actorId, cancelReason);
+        }
+    }
+
+    public boolean cancelOrder(Connection connection, Long orderId, Long actorId, String cancelReason) throws SQLException {
         String sql = """
                 UPDATE market_order AS mo
                 JOIN product AS p ON p.product_id = mo.product_id
@@ -162,8 +241,7 @@ public class MarketOrderRepository {
                   AND mo.paid_at IS NULL
                   AND mo.cancelled_at IS NULL
                 """;
-        try (Connection connection = DatabaseConnection.getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql)) {
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setString(1, cancelReason);
             statement.setLong(2, orderId);
             statement.setLong(3, actorId);
@@ -172,9 +250,14 @@ public class MarketOrderRepository {
     }
 
     public int buyerConfirm(Long orderId, Long buyerId) throws SQLException {
+        try (Connection connection = DatabaseConnection.getConnection()) {
+            return buyerConfirm(connection, orderId, buyerId);
+        }
+    }
+
+    public int buyerConfirm(Connection connection, Long orderId, Long buyerId) throws SQLException {
         String sql = "UPDATE market_order SET buyer_confirmed_at = CURRENT_TIMESTAMP WHERE order_id = ? AND buyer_id = ? AND status = 'AWAITING_CONFIRMATION' AND buyer_confirmed_at IS NULL";
-        try (Connection connection = DatabaseConnection.getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql)) {
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setLong(1, orderId);
             statement.setLong(2, buyerId);
             return statement.executeUpdate();
@@ -182,9 +265,14 @@ public class MarketOrderRepository {
     }
 
     public int sellerConfirm(Long orderId, Long sellerId) throws SQLException {
+        try (Connection connection = DatabaseConnection.getConnection()) {
+            return sellerConfirm(connection, orderId, sellerId);
+        }
+    }
+
+    public int sellerConfirm(Connection connection, Long orderId, Long sellerId) throws SQLException {
         String sql = "UPDATE market_order SET seller_confirmed_at = CURRENT_TIMESTAMP WHERE order_id = ? AND seller_id = ? AND status = 'AWAITING_CONFIRMATION' AND seller_confirmed_at IS NULL";
-        try (Connection connection = DatabaseConnection.getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql)) {
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setLong(1, orderId);
             statement.setLong(2, sellerId);
             return statement.executeUpdate();
@@ -192,15 +280,26 @@ public class MarketOrderRepository {
     }
 
     public int completeOrder(Long orderId) throws SQLException {
+        try (Connection connection = DatabaseConnection.getConnection()) {
+            return completeOrder(connection, orderId);
+        }
+    }
+
+    public int completeOrder(Connection connection, Long orderId) throws SQLException {
         String sql = "UPDATE market_order SET status = 'COMPLETED', completed_at = CURRENT_TIMESTAMP WHERE order_id = ? AND status = 'AWAITING_CONFIRMATION' AND buyer_confirmed_at IS NOT NULL AND seller_confirmed_at IS NOT NULL";
-        try (Connection connection = DatabaseConnection.getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql)) {
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setLong(1, orderId);
             return statement.executeUpdate();
         }
     }
 
     public int startConfirmation(Long orderId, Long buyerId) throws SQLException {
+        try (Connection connection = DatabaseConnection.getConnection()) {
+            return startConfirmation(connection, orderId, buyerId);
+        }
+    }
+
+    public int startConfirmation(Connection connection, Long orderId, Long buyerId) throws SQLException {
         String sql = """
                 UPDATE market_order
                 SET status = 'AWAITING_CONFIRMATION'
@@ -209,9 +308,21 @@ public class MarketOrderRepository {
                   AND status IN ('PAID_COD', 'PAID_BANK_TRANSFER')
                   AND paid_at IS NOT NULL
                 """;
-        try (Connection connection = DatabaseConnection.getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql)) {
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setLong(1, orderId);
+            statement.setLong(2, buyerId);
+            return statement.executeUpdate();
+        }
+    }
+
+    public int simulatePayment(Connection connection, Long id, Long buyerId) throws SQLException {
+        String sql = """
+                UPDATE market_order
+                SET status = IF(payment_method = 'COD', 'PAID_COD', 'PAID_BANK_TRANSFER'), paid_at = CURRENT_TIMESTAMP
+                WHERE order_id = ? AND buyer_id = ? AND status = 'PENDING_PAYMENT' AND paid_at IS NULL
+                """;
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setLong(1, id);
             statement.setLong(2, buyerId);
             return statement.executeUpdate();
         }

@@ -9,15 +9,16 @@ function showMessage(message, isError = false) {
     status.classList.toggle("error", isError);
 }
 
-async function request(path, method = "GET", payload) {
+export async function request(path, method = "GET", payload) {
+    const multipart = payload instanceof FormData;
     let response;
     try {
         response = await fetch(path, {
             method,
-            headers: payload === undefined
+            headers: payload === undefined || multipart
                 ? { Accept: "application/json" }
                 : { Accept: "application/json", "Content-Type": "application/json" },
-            body: payload === undefined ? undefined : JSON.stringify(payload)
+            body: payload === undefined || multipart ? payload : JSON.stringify(payload)
         });
     } catch {
         throw new Error("Không kết nối được với máy chủ. Vui lòng thử lại.");
@@ -48,6 +49,7 @@ if (authForm) {
     const sendCode = authForm.querySelector("[data-send-code]");
     const submit = authForm.querySelector("button[type=submit]");
     const password = authForm.querySelector("[data-max-bytes]");
+    let verificationRequired = false;
     function validatePasswordLength() {
         const limit = Number(password.dataset.maxBytes);
         const tooLong = new TextEncoder().encode(password.value).length > limit;
@@ -60,6 +62,14 @@ if (authForm) {
     if (sendCode) {
         const email = authForm.elements.namedItem("email");
         const code = authForm.elements.namedItem("code");
+        const fields = authForm.querySelector("[data-verification-fields]");
+        request("/api/auth/register/options").then(options => {
+            verificationRequired = options.emailVerificationRequired;
+            fields.hidden = !verificationRequired;
+            code.disabled = !verificationRequired;
+            sendCode.disabled = !verificationRequired;
+            submit.disabled = false;
+        }).catch(error => showMessage(error.message, true));
         email.addEventListener("input", () => {
             code.value = "";
             showMessage("");
@@ -98,7 +108,7 @@ if (authForm) {
             }
         }
         submit.disabled = true;
-        if (sendCode) {
+        if (verificationRequired) {
             sendCode.disabled = true;
         }
         showMessage("");
@@ -110,7 +120,7 @@ if (authForm) {
             showMessage(error.message, true);
         } finally {
             submit.disabled = false;
-            if (sendCode) {
+            if (verificationRequired) {
                 sendCode.disabled = false;
             }
         }
@@ -152,6 +162,10 @@ if (profileForm) {
         try {
             const payload = Object.fromEntries(new FormData(profileForm));
             const result = await request(`${basePath}/${encodeURIComponent(userId)}/profile`, "PUT", payload);
+            if (result.nextPage) {
+                location.assign(result.nextPage);
+                return;
+            }
             showMessage(result.message);
         } catch (error) {
             handleProfileError(error);

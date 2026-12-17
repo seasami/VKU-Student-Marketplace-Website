@@ -39,10 +39,15 @@ public class ProductImageRepository {
     }
     
     public List<ProductImage> findByProductId(Long productId) throws SQLException {
+        try (Connection connection = DatabaseConnection.getConnection()) {
+            return findByProductId(connection, productId);
+        }
+    }
+
+    public List<ProductImage> findByProductId(Connection connection, Long productId) throws SQLException {
         String sql = "SELECT * FROM product_image WHERE product_id = ? ORDER BY sort_order ASC, image_id ASC";
         List<ProductImage> productImages = new ArrayList<>();
-        try (Connection connection = DatabaseConnection.getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql)) {
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setLong(1, productId);
             try (ResultSet resultSet = statement.executeQuery()) {
                 while (resultSet.next()) {
@@ -54,9 +59,25 @@ public class ProductImageRepository {
     }
 
     public Long insert(ProductImage productImage) throws SQLException {
-        String sql = "INSERT INTO product_image (product_id, storage_path, alt_text, sort_order) VALUES (?, ?, ?, ?)";
+        try (Connection connection = DatabaseConnection.getConnection()) {
+            return insert(connection, productImage);
+        }
+    }
+
+    public Optional<ProductImage> findByStoragePath(String path) throws SQLException {
+        String sql = "SELECT * FROM product_image WHERE storage_path = ? LIMIT 1";
         try (Connection connection = DatabaseConnection.getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql, PreparedStatement.RETURN_GENERATED_KEYS)) {
+             PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setString(1, path);
+            try (ResultSet result = statement.executeQuery()) {
+                return result.next() ? Optional.of(mapProductImage(result)) : Optional.empty();
+            }
+        }
+    }
+
+    public Long insert(Connection connection, ProductImage productImage) throws SQLException {
+        String sql = "INSERT INTO product_image (product_id, storage_path, alt_text, sort_order) VALUES (?, ?, ?, ?)";
+        try (PreparedStatement statement = connection.prepareStatement(sql, PreparedStatement.RETURN_GENERATED_KEYS)) {
             statement.setLong(1, productImage.getProductId());
             statement.setString(2, productImage.getStoragePath());
             statement.setString(3, productImage.getAltText());

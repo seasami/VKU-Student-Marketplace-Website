@@ -1,0 +1,117 @@
+.marketplace-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.65rem;
+}
+
+.catalog-layout {
+    width: min(68rem, calc(100% - 2rem));
+    margin: clamp(1.5rem, 5vw, 3.5rem) auto;
+}
+
+.listing-filters {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 1rem;
+    margin: 1.35rem 0 1.9rem;
+}
+
+.filter-keyword { grid-column: span 2; }
+.filter-actions { grid-column: span 2; align-self: end; }
+.listing-results h2 { margin-bottom: 1rem; }
+.listing-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 14.2rem), 1fr));
+    gap: 1rem;
+}
+
+.listing-card {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    color: inherit;
+    text-decoration: none;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--surface);
+}
+
+.listing-card:hover {
+    border-color: var(--accent);
+    box-shadow: 0 0.45rem 1.2rem #24367214;
+}
+
+.listing-image {
+    display: grid;
+    place-items: center;
+    position: relative;
+    overflow: hidden;
+    aspect-ratio: 4 / 3;
+    background: #e8edf8;
+    color: var(--muted);
+}
+
+.listing-image-placeholder { font-size: 0.875rem; font-weight: 500; }
+.listing-image img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.listing-card-body { padding: 0.9rem 1rem; display: grid; gap: 0.4rem; }
+.listing-meta { color: var(--muted); margin: 0; font-size: 0.85rem; font-weight: 500; }
+.listing-title { margin: 0; line-height: 1.3; font-size: 1rem; overflow-wrap: anywhere; }
+.listing-price { color: var(--accent); margin: 0; font-size: 1.28rem; font-weight: 750; }
+.listing-pagination {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 0.8rem;
+    margin-top: 1.3rem;
+}
+
+.back-to-list { display: inline-block; margin-bottom: 1rem; }
+.listing-detail {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+    gap: 1.3rem;
+    align-items: start;
+}
+
+.listing-gallery { display: grid; gap: 0.7rem; }
+.listing-gallery .listing-image { border-radius: var(--radius); }
+.listing-gallery .listing-image img { object-fit: contain; }
+.detail-info h1 { font-size: clamp(1.5rem, 3vw, 2.2rem); margin: 0.4rem 0 0.65rem; overflow-wrap: anywhere; }
+.listing-facts {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    gap: 0.5rem 0.8rem;
+    margin: 1.1rem 0;
+    font-size: 0.95rem;
+}
+.listing-facts dt { color: var(--muted); }
+.listing-facts dd { margin: 0; overflow-wrap: anywhere; }
+.listing-description { white-space: pre-wrap; overflow-wrap: anywhere; }
+.listing-favorite { margin-top: 0.8rem; }
+.purchase-form { display: flex; gap: 0.65rem; flex-wrap: wrap; align-items: end; margin-top: 0.8rem; }
+.purchase-form input { width: 6rem; }
+.manage-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: 1.25rem; }
+.manage-editor { margin-bottom: 1.25rem; }
+.manage-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; margin-top: 1rem; }
+.manage-form .wide { grid-column: 1 / -1; }
+.manage-list { display: grid; gap: 0.8rem; }
+.manage-row { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem; }
+.manage-row > div:first-of-type { flex: 1 1 15rem; overflow-wrap: anywhere; }
+.manage-row .listing-meta { margin-top: 0.35rem; }
+.manage-thumbnails { display: flex; flex-wrap: wrap; gap: 0.6rem; }
+.manage-photo { width: 5rem; height: 5rem; object-fit: cover; border-radius: 0.6rem; }
+
+@media (max-width: 48rem) {
+    .listing-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .listing-detail { grid-template-columns: minmax(0, 1fr); }
+    .manage-form { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (max-width: 29rem) {
+    .marketplace-actions { gap: 0.4rem; }
+    .site-header .marketplace-actions { justify-content: flex-end; }
+    .site-header .secondary { padding-inline: 0.55rem; }
+    .listing-grid { grid-template-columns: minmax(0, 1fr); }
+}

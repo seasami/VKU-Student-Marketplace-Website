@@ -8,14 +8,38 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
 
 import com.studentmarketplace.services.AuthService;
+import com.studentmarketplace.services.AdministrationService;
 import com.studentmarketplace.services.RegistrationMailer;
 import com.studentmarketplace.services.RegistrationVerification;
+import com.studentmarketplace.services.SellerListingService;
+import com.studentmarketplace.services.TradeService;
 
 @RestControllerAdvice(basePackageClasses = RegisterController.class)
 public class ApiExceptionHandler {
     public record ApiError(String message) {}
+
+    @ExceptionHandler(AdministrationService.ItemNotFoundException.class)
+    public ResponseEntity<ApiError> itemNotFound(AdministrationService.ItemNotFoundException exception) {
+        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(new ApiError(exception.getMessage()));
+    }
+
+    @ExceptionHandler(TradeService.OrderNotFoundException.class)
+    public ResponseEntity<ApiError> orderNotFound(TradeService.OrderNotFoundException exception) {
+        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(new ApiError(exception.getMessage()));
+    }
+
+    @ExceptionHandler(SellerListingService.ListingNotFoundException.class)
+    public ResponseEntity<ApiError> listingNotFound(SellerListingService.ListingNotFoundException exception) {
+        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(new ApiError(exception.getMessage()));
+    }
+
+    @ExceptionHandler(MaxUploadSizeExceededException.class)
+    public ResponseEntity<ApiError> uploadTooLarge() {
+        return ResponseEntity.status(HttpStatus.CONTENT_TOO_LARGE).body(new ApiError("Ảnh không được vượt quá 5 MB."));
+    }
 
     @ExceptionHandler(AuthService.LoginRequiredException.class)
     public ResponseEntity<ApiError> loginRequired(AuthService.LoginRequiredException exception) {

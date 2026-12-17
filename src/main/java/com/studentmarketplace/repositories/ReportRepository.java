@@ -13,6 +13,44 @@ import com.studentmarketplace.models.Report;
 import com.studentmarketplace.utilities.JdbcUtil;
 
 public class ReportRepository {
+    public record ModerationReport(Report report, String reporter, String target, String handler) {}
+
+    public List<ModerationReport> listForModeration(String status) throws SQLException {
+        String sql = """
+                SELECT r.*, reporter.username AS reporter_name, handler.username AS handler_name,
+                       COALESCE(product.title, target_user.username) AS target_name
+                FROM report r
+                JOIN user reporter ON reporter.user_id = r.reporter_id
+                LEFT JOIN user handler ON handler.user_id = r.handled_by
+                LEFT JOIN user target_user ON target_user.user_id = r.target_user_id
+                LEFT JOIN product ON product.product_id = r.target_product_id
+                WHERE (? IS NULL OR r.status = ?)
+                ORDER BY FIELD(r.status, 'PENDING', 'IN_PROGRESS', 'RESOLVED', 'DISMISSED'), r.created_at DESC, r.report_id DESC
+                """;
+        List<ModerationReport> reports = new ArrayList<>();
+        try (Connection connection = DatabaseConnection.getConnection();
+             PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setString(1, status);
+            statement.setString(2, status);
+            try (ResultSet rows = statement.executeQuery()) {
+                while (rows.next()) {
+                    reports.add(new ModerationReport(mapReport(rows), rows.getString("reporter_name"),
+                            rows.getString("target_name"), rows.getString("handler_name")));
+                }
+            }
+        }
+        return reports;
+    }
+
+    public int start(Long reportId, Long adminId) throws SQLException {
+        String sql = "UPDATE report SET status = 'IN_PROGRESS', handled_by = ? WHERE report_id = ? AND status = 'PENDING'";
+        try (Connection connection = DatabaseConnection.getConnection();
+             PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setLong(1, adminId);
+            statement.setLong(2, reportId);
+            return statement.executeUpdate();
+        }
+    }
     public Optional<Report> findById(Long reportId) throws SQLException {
         String sql = "SELECT * FROM report WHERE report_id = ?";
         try (Connection connection = DatabaseConnection.getConnection();
@@ -187,7 +225,7 @@ public class ReportRepository {
                 handledBy,
                 handledAt,
                 resolutionNote,
-                resultSet.getTimestamp("created_at").toLocalDateTime()
+                resultSet.getObject("created_at", LocalDateTime.class)
         );
     }   
 }

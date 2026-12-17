@@ -3,8 +3,7 @@ package com.studentmarketplace.controllers;
 import java.sql.SQLException;
 
 import jakarta.servlet.http.HttpServletRequest;
-import org.springframework.core.io.ClassPathResource;
-import org.springframework.core.io.Resource;
+import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -13,6 +12,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.servlet.ModelAndView;
 
 import com.studentmarketplace.services.AuthService;
 import com.studentmarketplace.utilities.ValidationUtil;
@@ -25,6 +25,8 @@ public class RegisterController {
 
     public record CodeResult(String message) {}
 
+    public record RegistrationOptions(boolean emailVerificationRequired) {}
+
     public record RegisterResult(String userId, String message) {}
 
     private final AuthService authService;
@@ -34,9 +36,14 @@ public class RegisterController {
     }
 
     @GetMapping(path = {"/register", "/views/register/index.html"}, produces = MediaType.TEXT_HTML_VALUE)
-    public ResponseEntity<Resource> showPage() {
-        return ResponseEntity.ok().contentType(MediaType.TEXT_HTML)
-                .body(new ClassPathResource("views/register/index.html"));
+    public ModelAndView showPage() {
+        return new ModelAndView("auth/register");
+    }
+
+    @GetMapping(path = "/api/auth/register/options", produces = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<RegistrationOptions> options() {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                .body(new RegistrationOptions(authService.isRegistrationVerificationEnabled()));
     }
 
     @PostMapping(path = "/api/auth/register/code", consumes = MediaType.APPLICATION_JSON_VALUE,

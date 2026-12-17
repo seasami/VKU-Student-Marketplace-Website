@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="vi">
+<html lang="vi" xmlns:th="http://www.thymeleaf.org">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -7,12 +7,7 @@
     <link rel="stylesheet" href="/css/marketplace.css">
 </head>
 <body>
-    <header class="site-header">
-        <a class="brand" href="/login">
-            <img class="brand-logo" src="/images/logo.png" alt="VKU" width="1200" height="613">
-            <span>Student Marketplace</span>
-        </a>
-    </header>
+    <header th:replace="~{layout/header :: siteHeader(@{/login}, ~{})}"></header>
     <main class="profile-layout">
         <section class="card" aria-labelledby="denied-title">
             <h1 id="denied-title">Bạn không có quyền thực hiện chức năng này</h1>
