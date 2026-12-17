@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="vi">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Đăng nhập · VKU Student Marketplace</title>
+    <link rel="stylesheet" href="/css/marketplace.css">
+    <script type="module" src="/js/marketplace.js"></script>
+</head>
+<body>
+    <header class="site-header">
+        <a class="brand" href="/login">
+            <img class="brand-logo" src="/images/logo.png" alt="VKU" width="1200" height="613">
+            <span>Student Marketplace</span>
+        </a>
+        <a class="secondary" href="/register">Đăng ký</a>
+    </header>
+    <main class="auth-layout">
+        <section class="auth-panel" aria-labelledby="login-title">
+            <h1 id="login-title">Đăng nhập</h1>
+            <p class="status" role="status" aria-live="polite" hidden></p>
+            <form data-auth="login">
+                <label>Tên người dùng
+                    <input name="username" autocomplete="username" maxlength="100" required autofocus>
+                </label>
+                <label>Mật khẩu
+                    <input name="password" type="password" autocomplete="current-password" maxlength="128" required>
+                </label>
+                <button type="submit">Đăng nhập</button>
+            </form>
+            <p class="footnote">Chưa có tài khoản? <a href="/register">Đăng ký tài khoản</a></p>
+        </section>
+    </main>
+</body>
+</html>

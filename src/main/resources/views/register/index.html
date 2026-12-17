@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="vi">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Đăng ký · VKU Student Marketplace</title>
+    <link rel="stylesheet" href="/css/marketplace.css">
+    <script type="module" src="/js/marketplace.js"></script>
+</head>
+<body>
+    <header class="site-header">
+        <a class="brand" href="/login">
+            <img class="brand-logo" src="/images/logo.png" alt="VKU" width="1200" height="613">
+            <span>Student Marketplace</span>
+        </a>
+        <a class="secondary" href="/login">Đăng nhập</a>
+    </header>
+    <main class="auth-layout">
+        <section class="auth-panel" aria-labelledby="register-title">
+            <h1 id="register-title">Đăng ký tài khoản</h1>
+            <p class="intro-copy">Sau khi đăng nhập, hãy hoàn thiện hồ sơ để sử dụng đầy đủ các tính năng.</p>
+            <form data-auth="register">
+                <label>Tên người dùng
+                    <input name="username" autocomplete="username" maxlength="100" required autofocus>
+                </label>
+                <label>Email sinh viên
+                    <input name="email" type="email" autocomplete="email" maxlength="254" placeholder="ten@vku.udn.vn" required>
+                </label>
+                <div class="verification-fields">
+                    <label>Mã xác nhận
+                        <input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6"
+                               pattern="[0-9]{6}" placeholder="6 chữ số" required>
+                    </label>
+                    <button type="button" class="secondary" data-send-code>Gửi mã</button>
+                </div>
+                <p class="status" role="status" aria-live="polite" hidden></p>
+                <label>Mật khẩu
+                    <input name="password" type="password" autocomplete="new-password" minlength="8"
+                           data-max-bytes="72" aria-describedby="password-help" required>
+                    <span class="hint" id="password-help">Tối thiểu 8 ký tự, tối đa 72 byte UTF-8.</span>
+                </label>
+                <button type="submit">Tạo tài khoản</button>
+            </form>
+            <p class="footnote">Đã có tài khoản? <a href="/login">Đăng nhập</a></p>
+        </section>
+    </main>
+</body>
+</html>

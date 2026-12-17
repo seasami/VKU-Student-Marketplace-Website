@@ -9,6 +9,7 @@ CREATE TABLE user (
   password_hash VARCHAR(255) NOT NULL,
   role ENUM('STUDENT','ADMIN') NOT NULL DEFAULT 'STUDENT',
   status ENUM('ACTIVE','LOCKED','DISABLED') NOT NULL DEFAULT 'ACTIVE',
+  session_version BIGINT NOT NULL DEFAULT 0,
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (user_id),
@@ -17,15 +18,20 @@ CREATE TABLE user (
   KEY idx_user_role_status (role,status)
 ) ENGINE=InnoDB;
 
+CREATE TRIGGER user_revoke_sessions_on_status_change
+BEFORE UPDATE ON user
+FOR EACH ROW
+SET NEW.session_version = OLD.session_version + (NEW.status <> OLD.status);
+
 CREATE TABLE student (
   user_id BIGINT UNSIGNED NOT NULL,
-  fullname VARCHAR(160) NOT NULL,
-  gender ENUM('MALE','FEMALE','OTHER') NOT NULL,
-  dob DATE NOT NULL,
-  student_code VARCHAR(10) NOT NULL,
-  faculty VARCHAR(120) NOT NULL,
-  major VARCHAR(120) NOT NULL,
-  phone VARCHAR(10) UNIQUE NOT NULL,
+  fullname VARCHAR(160) NULL DEFAULT NULL,
+  gender ENUM('MALE','FEMALE','OTHER') NULL DEFAULT 'MALE',
+  dob DATE NULL DEFAULT NULL,
+  student_code VARCHAR(10) NULL UNIQUE DEFAULT NULL ,
+  faculty VARCHAR(120) NULL DEFAULT NULL,
+  major VARCHAR(120) NULL DEFAULT NULL,
+  phone VARCHAR(10) UNIQUE NULL DEFAULT NULL,
   bio VARCHAR(500) NULL,
   PRIMARY KEY (user_id),
   UNIQUE KEY uq_student_code (student_code),
@@ -34,12 +40,12 @@ CREATE TABLE student (
 
 CREATE TABLE `admin` (
   user_id BIGINT UNSIGNED NOT NULL,
-  fullname VARCHAR(160) NOT NULL,
-  gender ENUM('MALE','FEMALE','OTHER') NOT NULL,
-  dob DATE NOT NULL,
-  admin_code VARCHAR(40) NOT NULL,
-  department VARCHAR(120) NOT NULL,
-  phone VARCHAR(10) UNIQUE NOT NULL,
+  fullname VARCHAR(160) NULL DEFAULT NULL,
+  gender ENUM('MALE','FEMALE','OTHER') NULL DEFAULT 'MALE',
+  dob DATE NULL DEFAULT NULL,
+  admin_code VARCHAR(40) NULL UNIQUE DEFAULT NULL,
+  department VARCHAR(120) NULL DEFAULT NULL,
+  phone VARCHAR(10) UNIQUE NULL DEFAULT NULL,
   PRIMARY KEY (user_id),
   UNIQUE KEY uq_admin_code (admin_code),
   CONSTRAINT fk_admin_user FOREIGN KEY (user_id) REFERENCES user(user_id) ON DELETE CASCADE

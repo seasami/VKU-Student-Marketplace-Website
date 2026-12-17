@@ -1,5 +1,12 @@
 {
-    "java.project.referencedLibraries": [
-        "lib/**/*.jar"
-    ]
+    "java.configuration.updateBuildConfiguration": "interactive",
+    "java.import.maven.projectNameTemplate": "[artifactId]",
+    "java.configuration.runtimes": [
+        {
+            "name": "JavaSE-25",
+            "path": "C:\\Users\\Thanh Phuong\\.jdk\\jdk-25\\jdk-25.0.2"
+        }
+    ],
+    "java.debug.settings.onBuildFailureProceed": true,
+    "java.compile.nullAnalysis.mode": "automatic"
 }

@@ -1,0 +1,176 @@
+const status = document.querySelector(".status");
+const authForm = document.querySelector("[data-auth]");
+const profileForm = document.querySelector("[data-profile]");
+const logoutButton = document.querySelector("[data-logout]");
+
+function showMessage(message, isError = false) {
+    status.hidden = !message;
+    status.textContent = message;
+    status.classList.toggle("error", isError);
+}
+
+async function request(path, method = "GET", payload) {
+    let response;
+    try {
+        response = await fetch(path, {
+            method,
+            headers: payload === undefined
+                ? { Accept: "application/json" }
+                : { Accept: "application/json", "Content-Type": "application/json" },
+            body: payload === undefined ? undefined : JSON.stringify(payload)
+        });
+    } catch {
+        throw new Error("Không kết nối được với máy chủ. Vui lòng thử lại.");
+    }
+
+    if (response.status === 204) {
+        return null;
+    }
+    const result = response.headers.get("Content-Type")?.includes("json") ? await response.json() : null;
+    if (!response.ok) {
+        const error = new Error(result?.message || "Yêu cầu thất bại. Vui lòng thử lại.");
+        error.status = response.status;
+        throw error;
+    }
+    return result;
+}
+
+function profileDate(value) {
+    if (!value) {
+        return "";
+    }
+    const [year, month, day] = Array.isArray(value) ? value.map(String) : value.split("-");
+    return [day.padStart(2, "0"), month.padStart(2, "0"), year.padStart(4, "0")].join("/");
+}
+
+if (authForm) {
+    const action = authForm.dataset.auth;
+    const sendCode = authForm.querySelector("[data-send-code]");
+    const submit = authForm.querySelector("button[type=submit]");
+    const password = authForm.querySelector("[data-max-bytes]");
+    function validatePasswordLength() {
+        const limit = Number(password.dataset.maxBytes);
+        const tooLong = new TextEncoder().encode(password.value).length > limit;
+        password.setCustomValidity(tooLong ? `Mật khẩu không được vượt quá ${limit} byte UTF-8.` : "");
+    }
+    password?.addEventListener("input", validatePasswordLength);
+    if (action === "login" && new URLSearchParams(location.search).has("registered")) {
+        showMessage("Đăng ký thành công. Bạn có thể đăng nhập.");
+    }
+    if (sendCode) {
+        const email = authForm.elements.namedItem("email");
+        const code = authForm.elements.namedItem("code");
+        email.addEventListener("input", () => {
+            code.value = "";
+            showMessage("");
+        });
+        sendCode.addEventListener("click", async () => {
+            if (!email.reportValidity()) {
+                return;
+            }
+            const address = email.value;
+            sendCode.disabled = true;
+            submit.disabled = true;
+            showMessage("");
+            try {
+                const result = await request("/api/auth/register/code", "POST", { email: address });
+                if (email.value === address) {
+                    showMessage(result.message);
+                    code.value = "";
+                    code.focus();
+                }
+            } catch (error) {
+                if (email.value === address) {
+                    showMessage(error.message, true);
+                }
+            } finally {
+                sendCode.disabled = false;
+                submit.disabled = false;
+            }
+        });
+    }
+    authForm.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        if (password) {
+            validatePasswordLength();
+            if (!password.reportValidity()) {
+                return;
+            }
+        }
+        submit.disabled = true;
+        if (sendCode) {
+            sendCode.disabled = true;
+        }
+        showMessage("");
+        try {
+            const payload = Object.fromEntries(new FormData(authForm));
+            const result = await request(`/api/auth/${action}`, "POST", payload);
+            location.assign(action === "register" ? "/login?registered=1" : result.nextPage);
+        } catch (error) {
+            showMessage(error.message, true);
+        } finally {
+            submit.disabled = false;
+            if (sendCode) {
+                sendCode.disabled = false;
+            }
+        }
+    });
+}
+
+if (profileForm) {
+    const basePath = `/api/${profileForm.dataset.profile}`;
+    let userId;
+
+    function handleProfileError(error) {
+        if (error.status === 401 || error.status === 403) {
+            location.replace("/access-denied");
+            return;
+        }
+        showMessage(error.message, true);
+    }
+
+    async function loadProfile() {
+        try {
+            const result = await request(`${basePath}/me`);
+            userId = result.userId;
+            for (const field of profileForm.querySelectorAll("input, select, textarea")) {
+                const value = result.profile?.[field.name];
+                field.value = field.name === "dob" ? profileDate(value) : (value ?? "");
+            }
+            profileForm.querySelector("fieldset").disabled = false;
+            showMessage("");
+        } catch (error) {
+            handleProfileError(error);
+        }
+    }
+
+    profileForm.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        const submit = profileForm.querySelector("button[type=submit]");
+        submit.disabled = true;
+        showMessage("");
+        try {
+            const payload = Object.fromEntries(new FormData(profileForm));
+            const result = await request(`${basePath}/${encodeURIComponent(userId)}/profile`, "PUT", payload);
+            showMessage(result.message);
+        } catch (error) {
+            handleProfileError(error);
+        } finally {
+            submit.disabled = false;
+        }
+    });
+    loadProfile();
+}
+
+if (logoutButton) {
+    logoutButton.addEventListener("click", async () => {
+        logoutButton.disabled = true;
+        try {
+            await request("/api/auth/logout", "POST", {});
+            location.assign("/login");
+        } catch (error) {
+            showMessage(error.message, true);
+            logoutButton.disabled = false;
+        }
+    });
+}

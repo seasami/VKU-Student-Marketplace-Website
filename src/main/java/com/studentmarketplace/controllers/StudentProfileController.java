@@ -1,0 +1,82 @@
+package com.studentmarketplace.controllers;
+
+import java.net.URI;
+import java.sql.SQLException;
+import java.time.LocalDate;
+
+import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.core.io.ClassPathResource;
+import org.springframework.core.io.Resource;
+import org.springframework.http.CacheControl;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RestController;
+
+import com.studentmarketplace.services.AuthService;
+import com.studentmarketplace.services.StudentService;
+import com.studentmarketplace.utilities.DateUtil;
+import com.studentmarketplace.utilities.ValidationUtil;
+
+@RestController
+public class StudentProfileController {
+    public record ProfileInput(String fullName, String gender, String dob, String studentCode, String faculty,
+                               String major, String phone, String bio) {}
+
+    public record ProfileView(String userId, StudentService.MyProfile profile) {}
+
+    public record ProfileResult(String message) {}
+
+    private final StudentService studentService;
+    private final AuthService authService;
+
+    public StudentProfileController(StudentService studentService, AuthService authService) {
+        this.studentService = studentService;
+        this.authService = authService;
+    }
+
+    @GetMapping(path = {"/student-profile", "/views/student-profile", "/views/student-profile/",
+            "/views/student-profile/index.html"}, produces = MediaType.TEXT_HTML_VALUE)
+    public ResponseEntity<Resource> showPage(HttpServletRequest request) throws SQLException {
+        if (!authService.isStudent(request)) {
+            return ResponseEntity.status(HttpStatus.FOUND).cacheControl(CacheControl.noStore())
+                    .location(URI.create(request.getContextPath() + "/access-denied")).build();
+        }
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).contentType(MediaType.TEXT_HTML)
+                .body(new ClassPathResource("views/student-profile/index.html"));
+    }
+
+    @GetMapping(path = "/api/students/me", produces = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<ProfileView> getMyProfile(HttpServletRequest request) throws SQLException {
+        StudentService.MyProfile profile = studentService.getMyProfile(request, authService).orElse(null);
+        Long userId = profile == null ? authService.getCurrentUserId(request) : profile.userId();
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                .body(new ProfileView(userId.toString(), profile));
+    }
+
+    @PutMapping(path = "/api/students/{id}/profile", consumes = MediaType.APPLICATION_JSON_VALUE,
+            produces = MediaType.APPLICATION_JSON_VALUE)
+    public ProfileResult updateProfile(@PathVariable("id") String id, @RequestBody ProfileInput input,
+                                       HttpServletRequest request) throws SQLException {
+        Long userId = ValidationUtil.parseId(id);
+        ValidationUtil.requireText(input.fullName(), "Họ tên", 160);
+        ValidationUtil.requireText(input.gender(), "Giới tính", 6);
+        ValidationUtil.oneOf(input.gender(), "Giới tính", "MALE", "FEMALE", "OTHER");
+        LocalDate dob = DateUtil.parseRequiredDate(input.dob(), "Ngày sinh");
+        ValidationUtil.requireText(input.studentCode(), "Mã sinh viên", 10);
+        ValidationUtil.requireText(input.faculty(), "Khoa", 120);
+        ValidationUtil.requireText(input.major(), "Ngành học", 120);
+        ValidationUtil.requireText(input.phone(), "Số điện thoại", 10);
+        ValidationUtil.requirePhoneNumber(input.phone());
+        String bio = ValidationUtil.normalizeBio(input.bio());
+
+        boolean updated = studentService.updateProfile(userId, input.fullName().strip(), input.gender(), dob,
+                input.studentCode().strip(), input.faculty().strip(), input.major().strip(), input.phone(), bio,
+                request, authService);
+        return new ProfileResult(updated ? "Đã lưu hồ sơ sinh viên." : "Hồ sơ sinh viên không có thay đổi.");
+    }
+}

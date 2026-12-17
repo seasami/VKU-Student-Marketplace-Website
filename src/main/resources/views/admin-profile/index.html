@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="vi">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Hồ sơ quản trị viên · VKU Student Marketplace</title>
+    <link rel="stylesheet" href="/css/marketplace.css">
+    <script type="module" src="/js/marketplace.js"></script>
+</head>
+<body>
+    <header class="site-header">
+        <span class="brand">
+            <img class="brand-logo" src="/images/logo.png" alt="VKU" width="1200" height="613">
+            <span>Student Marketplace</span>
+        </span>
+        <button class="secondary" type="button" data-logout>Đăng xuất</button>
+    </header>
+    <main class="profile-layout">
+        <div class="intro">
+            <h1>Hồ sơ quản trị viên</h1>
+            <p>Điền các trường bắt buộc để sử dụng chức năng quản trị.</p>
+        </div>
+        <section class="card" aria-label="Thông tin hồ sơ">
+            <p class="status" role="status" aria-live="polite">Đang tải hồ sơ…</p>
+            <form data-profile="admins">
+                <fieldset class="profile-fields" aria-labelledby="admin-personal admin-work" disabled>
+                    <h2 class="full-width" id="admin-personal">Thông tin cá nhân</h2>
+                    <label>Họ tên <input name="fullName" autocomplete="name" maxlength="160" required></label>
+                    <label>Giới tính
+                        <select name="gender" required>
+                            <option value="">Chọn giới tính</option>
+                            <option value="MALE">Nam</option>
+                            <option value="FEMALE">Nữ</option>
+                            <option value="OTHER">Khác</option>
+                        </select>
+                    </label>
+                    <label>Ngày sinh
+                        <input name="dob" inputmode="numeric" autocomplete="bday" placeholder="dd/MM/yyyy" maxlength="10" pattern="[0-9]{2}/[0-9]{2}/[0-9]{4}" required>
+                    </label>
+                    <label>Số điện thoại
+                        <input name="phone" type="tel" autocomplete="tel" maxlength="10" required>
+                    </label>
+                    <h2 class="full-width profile-group" id="admin-work">Thông tin công tác</h2>
+                    <label>Mã quản trị viên <input name="adminCode" maxlength="40" required></label>
+                    <label>Phòng ban <input name="department" maxlength="120" required></label>
+                    <div class="full-width form-actions"><button type="submit">Lưu hồ sơ</button></div>
+                </fieldset>
+            </form>
+        </section>
+    </main>
+</body>
+</html>

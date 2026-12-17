@@ -1,0 +1,233 @@
+package com.studentmarketplace.services;
+
+import java.io.Serializable;
+import java.sql.SQLException;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpSession;
+import org.springframework.web.util.WebUtils;
+import com.studentmarketplace.models.Admin;
+import com.studentmarketplace.models.Student;
+import com.studentmarketplace.models.User;
+import com.studentmarketplace.repositories.AdminRepository;
+import com.studentmarketplace.repositories.StudentRepository;
+import com.studentmarketplace.repositories.UserRepository;
+import com.studentmarketplace.utilities.PasswordUtil;
+import com.studentmarketplace.utilities.ValidationUtil;
+
+public class AuthService {
+    private static final String LOGIN_SESSION = AuthService.class.getName() + ".loginSession";
+    private static final String STUDENT = "STUDENT";
+    private static final String ADMIN = "ADMIN";
+    private static final String ACTIVE = "ACTIVE";
+
+    public enum LoginResult {
+        SUCCESS,
+        INVALID_CREDENTIALS,
+        ACCOUNT_INACTIVE
+    }
+
+    private record LoginSession(Long userId, long version) implements Serializable {}
+
+    public static class LoginRequiredException extends SecurityException {
+        public LoginRequiredException() {
+            super("Bạn cần đăng nhập để thực hiện thao tác này.");
+        }
+    }
+
+    private final UserService userService = new UserService();
+    private final UserRepository userRepository = new UserRepository();
+    private final StudentRepository studentRepository = new StudentRepository();
+    private final AdminRepository adminRepository = new AdminRepository();
+    private final RegistrationVerification registrationVerification;
+
+    public AuthService(RegistrationVerification registrationVerification) {
+        this.registrationVerification = registrationVerification;
+    }
+
+    public void sendRegistrationCode(HttpServletRequest request, String email) {
+        String address = ValidationUtil.requireVkuEmail(email);
+        registrationVerification.sendCode(request.getSession(), address);
+    }
+
+    public Long register(HttpServletRequest request, String username, String email, String password, String code)
+            throws SQLException {
+        String address = ValidationUtil.requireVkuEmail(email);
+        HttpSession session = request.getSession(false);
+        if (session == null) {
+            throw new IllegalArgumentException("Hãy yêu cầu mã xác nhận email trước khi đăng ký.");
+        }
+        synchronized (WebUtils.getSessionMutex(session)) {
+            registrationVerification.requireValidCode(session, address, code);
+            Long userId = userService.createStudentAccount(username, address, password);
+            registrationVerification.clearCode(session);
+            return userId;
+        }
+    }
+
+    public LoginResult login(HttpServletRequest request, String username, String password) throws SQLException {
+        Optional<User> account = userRepository.findByUsername(username);
+        if (account.isEmpty() || !PasswordUtil.verifyPassword(password, account.get().getPasswordHash())) {
+            return LoginResult.INVALID_CREDENTIALS;
+        }
+        if (account.get().getRole() == null) {
+            throw new IllegalStateException("Tài khoản chưa được gán vai trò.");
+        }
+        User user = account.get();
+        if (!ACTIVE.equals(user.getStatus())) {
+            return LoginResult.ACCOUNT_INACTIVE;
+        }
+
+        HttpSession session = request.getSession(false);
+        if (session == null) {
+            session = request.getSession();
+        } else {
+            request.changeSessionId();
+        }
+        session.setAttribute(LOGIN_SESSION, new LoginSession(user.getUserId(), user.getSessionVersion()));
+        return LoginResult.SUCCESS;
+    }
+
+    public boolean isLoggedIn(HttpServletRequest request) throws SQLException {
+        return findActiveSessionUser(request).isPresent();
+    }
+
+    public boolean isStudent(HttpServletRequest request) throws SQLException {
+        return findActiveSessionUser(request).filter(user -> STUDENT.equals(user.getRole())).isPresent();
+    }
+
+    public boolean isAdmin(HttpServletRequest request) throws SQLException {
+        return findActiveSessionUser(request).filter(user -> ADMIN.equals(user.getRole())).isPresent();
+    }
+
+    public Optional<String> getAccountStatus(HttpServletRequest request) throws SQLException {
+        return findSessionUser(request).map(User::getStatus);
+    }
+
+    public Long getCurrentUserId(HttpServletRequest request) throws SQLException {
+        return requireActiveAccount(request).getUserId();
+    }
+
+    public void changePassword(HttpServletRequest request, String currentPassword, String newPassword)
+            throws SQLException {
+        User user = requireActiveAccount(request);
+        if (!PasswordUtil.verifyPassword(currentPassword, user.getPasswordHash())) {
+            throw new IllegalArgumentException("Mật khẩu hiện tại không đúng.");
+        }
+        if (!userService.updatePasswordIfUnchanged(user, newPassword)) {
+            throw new IllegalStateException("Mật khẩu hoặc trạng thái tài khoản đã thay đổi. Vui lòng thử lại.");
+        }
+    }
+
+    void requireAdmin(HttpServletRequest request, String action) throws SQLException {
+        User user = requireActiveAccount(request);
+        if (!ADMIN.equals(user.getRole())) {
+            throw new SecurityException("Chỉ quản trị viên mới có quyền " + action + ".");
+        }
+        requireProfileCompleted(user);
+    }
+
+    public Long requireProfileCompleted(HttpServletRequest request) throws SQLException {
+        User user = requireActiveAccount(request);
+        requireProfileCompleted(user);
+        return user.getUserId();
+    }
+
+    private void requireProfileCompleted(User user) throws SQLException {
+        List<String> missing = new ArrayList<>();
+        if (STUDENT.equals(user.getRole())) {
+            Student profile = studentRepository.findById(user.getUserId())
+                    .orElseThrow(() -> new IllegalStateException("Tài khoản của bạn chưa có hồ sơ sinh viên. Hãy cập nhật hồ sơ của mình."));
+            addMissing(missing, profile.getFullName(), "họ tên");
+            addMissing(missing, profile.getGender(), "giới tính");
+            if (profile.getDob() == null) {
+                missing.add("ngày sinh");
+            }
+            addMissing(missing, profile.getStudentCode(), "mã sinh viên");
+            addMissing(missing, profile.getFaculty(), "khoa");
+            addMissing(missing, profile.getMajor(), "ngành học");
+            addMissing(missing, profile.getPhone(), "số điện thoại");
+        } else if (ADMIN.equals(user.getRole())) {
+            Admin profile = adminRepository.findById(user.getUserId())
+                    .orElseThrow(() -> new IllegalStateException("Tài khoản của bạn chưa có hồ sơ quản trị viên. Hãy cập nhật hồ sơ của mình."));
+            addMissing(missing, profile.getFullName(), "họ tên");
+            addMissing(missing, profile.getGender(), "giới tính");
+            if (profile.getDob() == null) {
+                missing.add("ngày sinh");
+            }
+            addMissing(missing, profile.getAdminCode(), "mã quản trị viên");
+            addMissing(missing, profile.getDepartment(), "phòng ban");
+            addMissing(missing, profile.getPhone(), "số điện thoại");
+        } else {
+            throw new SecurityException("Vai trò tài khoản không hợp lệ để kiểm tra hồ sơ.");
+        }
+        if (!missing.isEmpty()) {
+            throw new IllegalStateException("Vui lòng bổ sung thông tin hồ sơ còn thiếu (" + String.join(", ", missing) + ").");
+        }
+    }
+
+    private static void addMissing(List<String> missing, String value, String field) {
+        if (value == null || value.isBlank()) {
+            missing.add(field);
+        }
+    }
+
+    User requireAccountOwner(HttpServletRequest request, Long userId) throws SQLException {
+        User user = requireActiveAccount(request);
+        ValidationUtil.requireId(userId);
+        if (!userId.equals(user.getUserId())) {
+            throw new SecurityException("Bạn chỉ có quyền chỉnh sửa hồ sơ của chính mình.");
+        }
+        return user;
+    }
+
+    User requireActiveAccount(HttpServletRequest request) throws SQLException {
+        User user = findSessionUser(request)
+                .orElseThrow(LoginRequiredException::new);
+        switch (user.getStatus()) {
+            case ACTIVE:
+                return user;
+            case "LOCKED":
+                throw new SecurityException("Tài khoản của bạn đang bị khóa.");
+            case "DISABLED":
+                throw new SecurityException("Tài khoản của bạn đã bị vô hiệu hóa.");
+            default:
+                throw new SecurityException("Trạng thái tài khoản không hợp lệ.");
+        }
+    }
+
+    public void makeAdmin(HttpServletRequest request, Long userId) throws SQLException {
+        requireAdmin(request, "gán quyền quản trị viên");
+        ValidationUtil.requireId(userId);
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy tài khoản với ID: " + userId));
+        if (ADMIN.equals(user.getRole())) {
+            throw new IllegalStateException("Tài khoản đã là quản trị viên.");
+        }
+        user.setRole(ADMIN);
+        userRepository.updateRole(user.getUserId(), ADMIN);
+    }
+
+    public void logout(HttpServletRequest request) {
+        HttpSession session = request.getSession(false);
+        if (session != null) {
+            session.invalidate();
+        }
+    }
+
+    private Optional<User> findActiveSessionUser(HttpServletRequest request) throws SQLException {
+        return findSessionUser(request).filter(user -> ACTIVE.equals(user.getStatus()));
+    }
+
+    private Optional<User> findSessionUser(HttpServletRequest request) throws SQLException {
+        HttpSession session = request.getSession(false);
+        if (session != null && session.getAttribute(LOGIN_SESSION) instanceof LoginSession loginSession) {
+            return userRepository.findById(loginSession.userId())
+                    .filter(user -> user.getSessionVersion() == loginSession.version());
+        }
+        return Optional.empty();
+    }
+}
