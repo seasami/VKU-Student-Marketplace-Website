@@ -18,12 +18,16 @@ public class ReportRepository {
     public List<ModerationReport> listForModeration(String status) throws SQLException {
         String sql = """
                 SELECT r.*, reporter.username AS reporter_name, handler.username AS handler_name,
-                       COALESCE(product.title, target_user.username) AS target_name
+                       COALESCE(product.title, target_user.username, target_message.body,
+                           CONCAT(target_review.rating, '/5 sao',
+                               COALESCE(CONCAT(' · ', target_review.comment), ''))) AS target_name
                 FROM report r
                 JOIN user reporter ON reporter.user_id = r.reporter_id
                 LEFT JOIN user handler ON handler.user_id = r.handled_by
                 LEFT JOIN user target_user ON target_user.user_id = r.target_user_id
                 LEFT JOIN product ON product.product_id = r.target_product_id
+                LEFT JOIN message target_message ON target_message.message_id = r.target_message_id
+                LEFT JOIN review target_review ON target_review.review_id = r.target_review_id
                 WHERE (? IS NULL OR r.status = ?)
                 ORDER BY FIELD(r.status, 'PENDING', 'IN_PROGRESS', 'RESOLVED', 'DISMISSED'), r.created_at DESC, r.report_id DESC
                 """;

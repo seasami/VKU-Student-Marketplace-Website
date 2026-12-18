@@ -8,9 +8,10 @@
     <link rel="stylesheet" href="/css/listings.css">
     <link rel="stylesheet" href="/css/moderation.css">
     <script type="module" src="/js/moderation.js"></script>
+    <link rel="stylesheet" th:href="@{/css/storefront.css}">
 </head>
-<body>
-    <header th:replace="~{layout/header :: siteHeader(@{/marketplace}, ~{layout/header :: marketplaceActions(${studentViewer})})}"></header>
+<body class="storefront">
+    <header th:replace="~{layout/header :: siteHeader}"></header>
     <main class="catalog-layout report-layout">
         <h1>Gửi báo cáo</h1>
         <p class="status" role="status" aria-live="polite" hidden></p>
@@ -19,11 +20,19 @@
                 <select name="type">
                     <option value="USER">Tài khoản</option>
                     <option value="PRODUCT">Tin đăng</option>
+                    <option value="MESSAGE">Tin nhắn</option>
+                    <option value="REVIEW">Đánh giá</option>
                 </select>
             </label>
             <label data-target="USER">Tên người dùng <input name="username" maxlength="100" required></label>
             <label data-target="PRODUCT" hidden>Mã tin đăng
                 <input name="productId" inputmode="numeric" pattern="[0-9]{1,19}" required disabled>
+            </label>
+            <label data-target="MESSAGE" hidden>Mã tin nhắn
+                <input name="messageId" inputmode="numeric" pattern="[0-9]{1,19}" required disabled>
+            </label>
+            <label data-target="REVIEW" hidden>Mã đánh giá
+                <input name="reviewId" inputmode="numeric" pattern="[0-9]{1,19}" required disabled>
             </label>
             <label>Lý do <input name="reason" maxlength="120" required></label>
             <label>Mô tả thêm (không bắt buộc) <textarea name="details" maxlength="5000" rows="5"></textarea></label>
@@ -33,5 +42,6 @@
             </div>
         </form>
     </main>
+    <footer th:replace="~{layout/footer :: siteFooter}"></footer>
 </body>
 </html>

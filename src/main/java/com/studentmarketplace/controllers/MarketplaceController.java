@@ -30,6 +30,11 @@ public class MarketplaceController {
         this.auth = auth;
     }
 
+    @GetMapping(path = "/", produces = MediaType.TEXT_HTML_VALUE)
+    public ModelAndView home(HttpServletRequest request, HttpServletResponse response) throws SQLException {
+        return page(request, response, "listings/index").addObject("storeHome", true);
+    }
+
     @GetMapping(path = "/marketplace", produces = MediaType.TEXT_HTML_VALUE)
     public ModelAndView listingPage(HttpServletRequest request, HttpServletResponse response) throws SQLException {
         return page(request, response, "listings/index");
@@ -49,21 +54,20 @@ public class MarketplaceController {
     }
 
     @GetMapping(path = "/api/marketplace/listings", produces = MediaType.APPLICATION_JSON_VALUE)
-    public ResponseEntity<MarketplaceService.ListingPage> listings(HttpServletRequest request,
+    public ResponseEntity<MarketplaceService.ListingPage> listings(
             @RequestParam(name = "q", required = false) String keyword,
             @RequestParam(name = "category", required = false) String category,
             @RequestParam(name = "minPrice", required = false) String minPrice,
             @RequestParam(name = "maxPrice", required = false) String maxPrice,
             @RequestParam(name = "condition", required = false) String condition,
             @RequestParam(name = "page", required = false) String page) throws SQLException {
-        auth.requireProfileCompleted(request);
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())
                 .body(marketplace.browse(keyword, category, minPrice, maxPrice, condition, page));
     }
 
     @GetMapping(path = "/api/marketplace/listings/{id}", produces = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<?> listing(HttpServletRequest request, @PathVariable("id") String id) throws SQLException {
-        Long viewer = auth.requireProfileCompleted(request);
+        Long viewer = auth.findCurrentUserId(request).orElse(null);
         var listing = marketplace.findListing(ValidationUtil.parseId(id), viewer);
         if (listing.isEmpty()) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND).cacheControl(CacheControl.noStore())
@@ -74,10 +78,13 @@ public class MarketplaceController {
 
     private ModelAndView page(HttpServletRequest request, HttpServletResponse response, String viewName)
             throws SQLException {
-        boolean allowed = auth.isLoggedIn(request);
+        var profile = auth.getSessionProfile(request);
         response.setHeader(HttpHeaders.CACHE_CONTROL, CacheControl.noStore().getHeaderValue());
-        return new ModelAndView(allowed ? viewName : "redirect:/access-denied")
-                .addObject("studentViewer", allowed && auth.isStudent(request));
+        boolean student = profile.filter(viewer -> "STUDENT".equals(viewer.role())).isPresent();
+        return new ModelAndView(viewName)
+                .addObject("guestViewer", profile.isEmpty())
+                .addObject("studentViewer", student)
+                .addObject("studentReady", student && profile.get().completed());
     }
 
     private static ResponseEntity<Void> redirect(HttpServletRequest request, String path) {

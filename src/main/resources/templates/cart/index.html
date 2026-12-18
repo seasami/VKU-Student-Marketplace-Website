@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="vi" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Giỏ hàng · VKU Student Marketplace</title>
+    <link rel="stylesheet" href="/css/marketplace.css">
+    <link rel="stylesheet" href="/css/listings.css">
+    <link rel="stylesheet" href="/css/orders.css">
+    <script type="module" src="/js/cart.js"></script>
+    <link rel="stylesheet" th:href="@{/css/storefront.css}">
+</head>
+<body class="storefront">
+    <header th:replace="~{layout/header :: siteHeader}"></header>
+    <main class="catalog-layout">
+        <h1>Giỏ hàng</h1>
+        <a href="/marketplace">Tiếp tục duyệt tin</a>
+        <p class="status" role="status" hidden></p>
+        <div class="manage-list" data-cart-items></div>
+    </main>
+    <footer th:replace="~{layout/footer :: siteFooter}"></footer>
+</body>
+</html>

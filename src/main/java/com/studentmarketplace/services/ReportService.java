@@ -8,8 +8,10 @@ import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.stereotype.Service;
 
 import com.studentmarketplace.models.Report;
+import com.studentmarketplace.repositories.MessageRepository;
 import com.studentmarketplace.repositories.ProductRepository;
 import com.studentmarketplace.repositories.ReportRepository;
+import com.studentmarketplace.repositories.ReviewRepository;
 import com.studentmarketplace.repositories.UserRepository;
 import com.studentmarketplace.utilities.ValidationUtil;
 
@@ -18,32 +20,36 @@ public class ReportService {
     private final ReportRepository reports = new ReportRepository();
     private final ProductRepository products = new ProductRepository();
     private final UserRepository users = new UserRepository();
+    private final MessageRepository messages = new MessageRepository();
+    private final ReviewRepository reviews = new ReviewRepository();
     private final AuthService auth;
 
     public ReportService(AuthService auth) {
         this.auth = auth;
     }
 
-    public record Submission(String type, String productId, String username, String reason, String details) {}
+    public record Submission(String type, String productId, String username, String messageId, String reviewId,
+                             String reason, String details) {}
     public record ReportView(String id, String type, String targetId, String target, String reporter, String reason,
                              String details, String status, String handler, LocalDateTime handledAt,
                              String resolutionNote, LocalDateTime createdAt) {}
 
     public Long submit(HttpServletRequest request, Submission input) throws SQLException {
         Long reporter = auth.requireProfileCompleted(request);
-        ValidationUtil.oneOf(input.type(), "Loại báo cáo", "PRODUCT", "USER");
+        ValidationUtil.oneOf(input.type(), "Loại báo cáo", "PRODUCT", "USER", "MESSAGE", "REVIEW");
         String reason = input.reason() == null ? null : input.reason().strip();
         ValidationUtil.requireText(reason, "Lý do báo cáo", 120);
         String details = optionalDescription(input.details());
-        Report report;
-        if ("PRODUCT".equals(input.type())) {
+        Report report = switch (input.type()) {
+        case "PRODUCT" -> {
             Long id = ValidationUtil.parseId(input.productId());
             var listing = products.findAvailableListing(id).orElseThrow(SellerListingService.ListingNotFoundException::new);
             if (reporter.equals(listing.product().getSellerId())) {
                 throw new IllegalArgumentException("Bạn không thể báo cáo tin của chính mình.");
             }
-            report = Report.forProduct(reporter, id, reason, details);
-        } else {
+            yield Report.forProduct(reporter, id, reason, details);
+        }
+        case "USER" -> {
             String username = input.username() == null ? null : input.username().strip();
             ValidationUtil.requireText(username, "Tên người dùng", 100);
             var account = users.findByUsername(username)
@@ -51,8 +57,26 @@ public class ReportService {
             if (reporter.equals(account.getUserId())) {
                 throw new IllegalArgumentException("Bạn không thể báo cáo chính tài khoản mình.");
             }
-            report = Report.forUser(reporter, account.getUserId(), reason, details);
+            yield Report.forUser(reporter, account.getUserId(), reason, details);
         }
+        case "MESSAGE" -> {
+            Long id = ValidationUtil.parseId(input.messageId());
+            var message = messages.findById(id)
+                    .filter(item -> reporter.equals(item.getBuyerId()) || reporter.equals(item.getSellerId()))
+                    .orElseThrow(() -> new AdministrationService.ItemNotFoundException("Không tìm thấy tin nhắn."));
+            if (reporter.equals(message.getSenderId())) {
+                throw new IllegalArgumentException("Bạn không thể báo cáo tin nhắn của mình.");
+            }
+            yield Report.forMessage(reporter, id, reason, details);
+        }
+        case "REVIEW" -> {
+            Long id = ValidationUtil.parseId(input.reviewId());
+            reviews.findById(id).filter(item -> reporter.equals(item.getRevieweeId()))
+                    .orElseThrow(() -> new AdministrationService.ItemNotFoundException("Không tìm thấy đánh giá đã nhận."));
+            yield Report.forReview(reporter, id, reason, details);
+        }
+        default -> throw new IllegalArgumentException("Loại báo cáo không hợp lệ.");
+        };
         return reports.insert(report);
     }
 

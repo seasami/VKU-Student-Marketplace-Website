@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="vi" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Ví mô phỏng · VKU Student Marketplace</title>
+    <link rel="stylesheet" href="/css/marketplace.css">
+    <link rel="stylesheet" href="/css/listings.css">
+    <link rel="stylesheet" href="/css/orders.css">
+    <script type="module" src="/js/wallet.js"></script>
+    <link rel="stylesheet" th:href="@{/css/storefront.css}">
+</head>
+<body class="storefront">
+    <header th:replace="~{layout/header :: siteHeader}"></header>
+    <main class="catalog-layout">
+        <h1>Ví mô phỏng</h1>
+        <p class="status" role="status" hidden></p>
+        <div class="order-columns" th:if="${studentViewer}" data-seller-wallet>
+            <section class="card">
+                <h2>Số dư mô phỏng</h2>
+                <p data-balance></p>
+                <p class="hint">Đơn chuyển khoản mô phỏng được ghi có sau khi hai bên xác nhận giao nhận.</p>
+                <form class="order-form" data-withdrawal-form>
+                    <label>Số tiền mô phỏng <input name="amount" type="number" min="0.01" max="9999999999.99" step="0.01" required></label>
+                    <label>Ghi chú <textarea name="note" maxlength="500" rows="2"></textarea></label>
+                    <button type="submit">Gửi yêu cầu rút</button>
+                </form>
+            </section>
+            <div class="order-stack">
+                <section class="card"><h2>Yêu cầu rút</h2><div class="order-stack" data-requests></div></section>
+                <section class="card"><h2>Lịch sử ví</h2><div class="order-stack" data-ledger></div></section>
+            </div>
+        </div>
+        <div class="order-columns" th:unless="${studentViewer}" data-admin-wallet>
+            <section class="card">
+                <h2>Yêu cầu rút mô phỏng</h2>
+                <label>Trạng thái
+                    <select data-withdrawal-filter>
+                        <option value="">Tất cả</option><option value="PENDING">Chờ xử lý</option>
+                        <option value="APPROVED">Đã duyệt</option><option value="REJECTED">Đã từ chối</option>
+                        <option value="CANCELLED">Đã hủy</option>
+                    </select>
+                </label>
+                <div class="order-stack" data-requests></div>
+            </section>
+            <section class="card">
+                <h2>Quy tắc phí mô phỏng</h2>
+                <form class="order-form" data-fee-form>
+                    <label>Tỷ lệ phí (%) <input name="percent" type="number" min="0" max="100" step="0.0001" required></label>
+                    <label>Bắt đầu hiệu lực <input name="effectiveFrom" type="datetime-local"></label>
+                    <label>Kết thúc hiệu lực <input name="effectiveTo" type="datetime-local"></label>
+                    <button type="submit">Thêm quy tắc</button>
+                </form>
+                <div class="order-stack" data-fees></div>
+            </section>
+        </div>
+    </main>
+    <footer th:replace="~{layout/footer :: siteFooter}"></footer>
+</body>
+</html>

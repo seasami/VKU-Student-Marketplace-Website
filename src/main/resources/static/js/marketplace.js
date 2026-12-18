@@ -1,7 +1,6 @@
 const status = document.querySelector(".status");
 const authForm = document.querySelector("[data-auth]");
 const profileForm = document.querySelector("[data-profile]");
-const logoutButton = document.querySelector("[data-logout]");
 
 function showMessage(message, isError = false) {
     status.hidden = !message;
@@ -115,7 +114,10 @@ if (authForm) {
         try {
             const payload = Object.fromEntries(new FormData(authForm));
             const result = await request(`/api/auth/${action}`, "POST", payload);
-            location.assign(action === "register" ? "/login?registered=1" : result.nextPage);
+            const next = new URLSearchParams(location.search).get("next");
+            const listingPath = typeof next === "string" && /^\/marketplace\/[0-9]+$/.test(next) ? next : null;
+            const destination = result.nextPage === "/marketplace" && listingPath ? listingPath : result.nextPage;
+            location.assign(action === "register" ? "/login?registered=1" : destination);
         } catch (error) {
             showMessage(error.message, true);
         } finally {
@@ -174,17 +176,4 @@ if (profileForm) {
         }
     });
     loadProfile();
-}
-
-if (logoutButton) {
-    logoutButton.addEventListener("click", async () => {
-        logoutButton.disabled = true;
-        try {
-            await request("/api/auth/logout", "POST", {});
-            location.assign("/login");
-        } catch (error) {
-            showMessage(error.message, true);
-            logoutButton.disabled = false;
-        }
-    });
 }

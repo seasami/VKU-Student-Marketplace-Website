@@ -1,0 +1,18 @@
+<section class="card avatar-panel" xmlns:th="http://www.thymeleaf.org" th:fragment="avatarEditor"
+         aria-labelledby="avatar-title">
+    <h2 id="avatar-title">Ảnh đại diện</h2>
+    <div class="avatar-editor">
+        <span th:replace="~{layout/header :: accountAvatar}"></span>
+        <form th:action="@{/api/account/avatar}" method="post" enctype="multipart/form-data" data-avatar-form>
+            <label>Chọn ảnh JPEG hoặc PNG (tối đa 2 MB)
+                <input name="image" type="file" accept="image/jpeg,image/png" required>
+            </label>
+            <div class="marketplace-actions">
+                <button type="submit">Lưu ảnh</button>
+                <button class="secondary" type="button" data-avatar-remove
+                        th:hidden="${siteHasAvatar != true}">Gỡ ảnh</button>
+            </div>
+        </form>
+    </div>
+    <p class="account-notice" role="status" data-avatar-status hidden></p>
+</section>

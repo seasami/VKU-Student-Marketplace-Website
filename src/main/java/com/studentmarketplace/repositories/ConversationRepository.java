@@ -9,39 +9,106 @@ import java.util.List;
 import java.util.Optional;
 
 import com.studentmarketplace.models.Conversation;
+import com.studentmarketplace.models.MarketOrder;
+import com.studentmarketplace.utilities.JdbcUtil;
 
 public class ConversationRepository {
-    public Optional<Conversation> findForOrder(com.studentmarketplace.models.MarketOrder order) throws SQLException {
+    public record ConversationSummary(Conversation conversation, String title, String counterparty) {}
+
+    private static final String CONVERSATION_SUMMARIES = """
+            SELECT c.*, p.title, other.username AS counterparty
+            FROM conversation c
+            JOIN product p ON p.product_id = c.product_id
+            JOIN user other ON other.user_id = CASE WHEN c.buyer_id = ? THEN c.seller_id ELSE c.buyer_id END
+            WHERE (c.buyer_id = ? OR c.seller_id = ?)
+            """;
+
+    public Optional<Conversation> findForOrder(MarketOrder order) throws SQLException {
         try (Connection connection = DatabaseConnection.getConnection()) {
             return findForOrder(connection, order);
         }
     }
 
-    public Optional<Conversation> findForOrder(Connection connection, com.studentmarketplace.models.MarketOrder order) throws SQLException {
+    public Optional<Conversation> findForOrder(Connection connection, MarketOrder order) throws SQLException {
+        return findByParties(connection, order.getProductId(), order.getBuyerId(), order.getSellerId());
+    }
+
+    private Optional<Conversation> findByParties(Connection connection, Long productId, Long buyerId, Long sellerId)
+            throws SQLException {
         String sql = "SELECT * FROM conversation WHERE product_id = ? AND buyer_id = ? AND seller_id = ?";
         try (PreparedStatement statement = connection.prepareStatement(sql)) {
-            statement.setLong(1, order.getProductId());
-            statement.setLong(2, order.getBuyerId());
-            statement.setLong(3, order.getSellerId());
+            statement.setLong(1, productId);
+            statement.setLong(2, buyerId);
+            statement.setLong(3, sellerId);
             try (ResultSet row = statement.executeQuery()) {
                 return row.next() ? Optional.of(mapConversation(row)) : Optional.empty();
             }
         }
     }
 
-    public void ensureForOrder(Connection connection, com.studentmarketplace.models.MarketOrder order) throws SQLException {
+    public void ensureForOrder(Connection connection, MarketOrder order) throws SQLException {
+        ensure(connection, order.getProductId(), order.getBuyerId(), order.getSellerId(), order.getOrderId());
+    }
+
+    public Long start(Long productId, Long buyerId, Long sellerId) throws SQLException {
+        try (Connection connection = DatabaseConnection.getConnection()) {
+            ensure(connection, productId, buyerId, sellerId, null);
+            return findByParties(connection, productId, buyerId, sellerId)
+                    .orElseThrow(() -> new SQLException("Không tìm thấy cuộc trò chuyện vừa tạo.")).getConversationId();
+        }
+    }
+
+    private void ensure(Connection connection, Long productId, Long buyerId, Long sellerId, Long orderId)
+            throws SQLException {
         String sql = """
                 INSERT INTO conversation (product_id, buyer_id, seller_id, order_id) VALUES (?, ?, ?, ?)
                 ON DUPLICATE KEY UPDATE order_id = COALESCE(conversation.order_id, ?)
                 """;
         try (PreparedStatement statement = connection.prepareStatement(sql)) {
-            statement.setLong(1, order.getProductId());
-            statement.setLong(2, order.getBuyerId());
-            statement.setLong(3, order.getSellerId());
-            statement.setLong(4, order.getOrderId());
-            statement.setLong(5, order.getOrderId());
+            statement.setLong(1, productId);
+            statement.setLong(2, buyerId);
+            statement.setLong(3, sellerId);
+            JdbcUtil.setNullableLong(statement, 4, orderId);
+            JdbcUtil.setNullableLong(statement, 5, orderId);
             statement.executeUpdate();
         }
+    }
+
+    public List<ConversationSummary> listForParticipant(Long actor) throws SQLException {
+        String sql = CONVERSATION_SUMMARIES + """
+                ORDER BY COALESCE((SELECT MAX(m.sent_at) FROM message m WHERE m.conversation_id = c.conversation_id),
+                                  c.updated_at) DESC, c.conversation_id DESC
+                """;
+        try (Connection connection = DatabaseConnection.getConnection();
+             PreparedStatement statement = connection.prepareStatement(sql)) {
+            bindParticipant(statement, actor);
+            try (ResultSet rows = statement.executeQuery()) {
+                List<ConversationSummary> summaries = new ArrayList<>();
+                while (rows.next()) summaries.add(mapSummary(rows));
+                return summaries;
+            }
+        }
+    }
+
+    public Optional<ConversationSummary> findForParticipant(Long id, Long actor) throws SQLException {
+        try (Connection connection = DatabaseConnection.getConnection();
+             PreparedStatement statement = connection.prepareStatement(CONVERSATION_SUMMARIES + " AND c.conversation_id = ?")) {
+            bindParticipant(statement, actor);
+            statement.setLong(4, id);
+            try (ResultSet row = statement.executeQuery()) {
+                return row.next() ? Optional.of(mapSummary(row)) : Optional.empty();
+            }
+        }
+    }
+
+    private static void bindParticipant(PreparedStatement statement, Long actor) throws SQLException {
+        statement.setLong(1, actor);
+        statement.setLong(2, actor);
+        statement.setLong(3, actor);
+    }
+
+    private ConversationSummary mapSummary(ResultSet row) throws SQLException {
+        return new ConversationSummary(mapConversation(row), row.getString("title"), row.getString("counterparty"));
     }
     public Optional<Conversation> findById(Long id) throws SQLException {
         String sql = "SELECT * FROM conversation WHERE conversation_id = ?";

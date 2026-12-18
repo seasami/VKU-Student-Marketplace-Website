@@ -84,8 +84,13 @@ public class ProductRepository {
     }
 
     public Optional<Listing> findAvailableListing(Long id) throws SQLException {
-        try (Connection connection = DatabaseConnection.getConnection();
-             PreparedStatement statement = connection.prepareStatement(AVAILABLE_LISTINGS + " AND p.product_id = ?")) {
+        try (Connection connection = DatabaseConnection.getConnection()) {
+            return findAvailableListing(connection, id);
+        }
+    }
+
+    public Optional<Listing> findAvailableListing(Connection connection, Long id) throws SQLException {
+        try (PreparedStatement statement = connection.prepareStatement(AVAILABLE_LISTINGS + " AND p.product_id = ?")) {
             statement.setLong(1, id);
             try (ResultSet resultSet = statement.executeQuery()) {
                 return resultSet.next() ? Optional.of(mapListing(resultSet)) : Optional.empty();
@@ -286,9 +291,14 @@ public class ProductRepository {
     }
 
     public Long insert(Product product) throws SQLException {
+        try (Connection connection = DatabaseConnection.getConnection()) {
+            return insert(connection, product);
+        }
+    }
+
+    public Long insert(Connection connection, Product product) throws SQLException {
         String sql = "INSERT INTO product (seller_id, category_id, title, description, price, stock_quantity, item_condition, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?)";
-        try (Connection connection = DatabaseConnection.getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql, PreparedStatement.RETURN_GENERATED_KEYS)) {
+        try (PreparedStatement statement = connection.prepareStatement(sql, PreparedStatement.RETURN_GENERATED_KEYS)) {
             statement.setLong(1, product.getSellerId());
             statement.setLong(2, product.getCategoryId());
             statement.setString(3, product.getTitle());

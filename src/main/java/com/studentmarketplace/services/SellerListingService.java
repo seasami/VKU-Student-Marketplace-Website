@@ -6,6 +6,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
@@ -60,13 +61,56 @@ public class SellerListingService {
                 .map(image -> new MarketplaceService.Image(image.getStoragePath(), image.getAltText())).toList();
     }
 
-    public Long create(Long seller, Input input) throws SQLException {
+    public Long create(Long seller, Input input, List<MultipartFile> files) throws SQLException, IOException {
+        if (files == null || files.isEmpty()) {
+            throw new IllegalArgumentException("Vui lòng thêm ít nhất một ảnh sản phẩm.");
+        }
+        if (files.size() > MAX_IMAGES) {
+            throw new IllegalArgumentException("Mỗi tin chỉ được tải tối đa " + MAX_IMAGES + " ảnh.");
+        }
         Product product = validateInput(seller, input);
         if (product.getStockQuantity() < 1) {
             throw new IllegalArgumentException("Số lượng khi đăng bán phải ít nhất là 1.");
         }
         product.setStatus("ACTIVE");
-        return products.insert(product);
+        var stored = new ArrayList<Path>();
+        boolean committed = false;
+        try {
+            for (MultipartFile file : files) {
+                stored.add(storeImage(file));
+            }
+            try (Connection connection = DatabaseConnection.getConnection()) {
+                connection.setAutoCommit(false);
+                try {
+                    Long id = products.insert(connection, product);
+                    for (int index = 0; index < stored.size(); index++) {
+                        String url = "/listing-images/" + stored.get(index).getFileName();
+                        images.insert(connection, new ProductImage(null, id, url, product.getTitle(), index, null));
+                    }
+                    connection.commit();
+                    committed = true;
+                    return id;
+                } catch (SQLException | RuntimeException exception) {
+                    try {
+                        connection.rollback();
+                    } catch (SQLException rollbackError) {
+                        exception.addSuppressed(rollbackError);
+                    }
+                    throw exception;
+                }
+            }
+        } catch (SQLException | IOException | RuntimeException exception) {
+            if (!committed) {
+                for (Path file : stored) {
+                    try {
+                        Files.deleteIfExists(file);
+                    } catch (IOException cleanupError) {
+                        exception.addSuppressed(cleanupError);
+                    }
+                }
+            }
+            throw exception;
+        }
     }
 
     public void update(Long seller, Long id, Input input) throws SQLException {
@@ -94,9 +138,6 @@ public class SellerListingService {
 
     public MarketplaceService.Image upload(Long seller, Long id, MultipartFile file) throws SQLException, IOException {
         requireEditable(requireOwned(seller, id));
-        if (file.isEmpty() || file.getSize() > 5 * 1024 * 1024) {
-            throw new IllegalArgumentException("Ảnh phải có dung lượng từ 1 byte đến 5 MB.");
-        }
         Path stored = storeImage(file);
         String url = "/listing-images/" + stored.getFileName();
         try (Connection connection = DatabaseConnection.getConnection()) {
@@ -151,6 +192,9 @@ public class SellerListingService {
     }
 
     private Path storeImage(MultipartFile file) throws IOException {
+        if (file.isEmpty() || file.getSize() > 5 * 1024 * 1024) {
+            throw new IllegalArgumentException("Ảnh phải có dung lượng từ 1 byte đến 5 MB.");
+        }
         try (var input = new MemoryCacheImageInputStream(file.getInputStream())) {
             var readers = ImageIO.getImageReaders(input);
             if (!readers.hasNext()) {

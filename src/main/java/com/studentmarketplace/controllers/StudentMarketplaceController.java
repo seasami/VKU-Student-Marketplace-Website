@@ -20,6 +20,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
@@ -74,11 +75,13 @@ public class StudentMarketplaceController {
         return new SellerPage(seller.findMine(student), marketplace.categoryOptions());
     }
 
-    @PostMapping(path = "/api/marketplace/my-listings", consumes = MediaType.APPLICATION_JSON_VALUE)
+    @PostMapping(path = "/api/marketplace/my-listings", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     @ResponseStatus(HttpStatus.CREATED)
-    public ListingCreated create(HttpServletRequest request, @RequestBody SellerListingService.Input input) throws SQLException {
+    public ListingCreated create(HttpServletRequest request, @RequestPart("listing") SellerListingService.Input input,
+                                 @RequestParam(name = "images", required = false) List<MultipartFile> images)
+            throws SQLException, IOException {
         Long student = auth.requireStudentProfile(request);
-        return new ListingCreated(seller.create(student, input).toString());
+        return new ListingCreated(seller.create(student, input, images).toString());
     }
 
     @PutMapping(path = "/api/marketplace/my-listings/{id}", consumes = MediaType.APPLICATION_JSON_VALUE)
@@ -113,7 +116,7 @@ public class StudentMarketplaceController {
 
     @GetMapping("/listing-images/{filename}")
     public ResponseEntity<Resource> image(HttpServletRequest request, @PathVariable("filename") String filename) throws SQLException {
-        var file = seller.findImage(auth.getCurrentUserId(request), filename);
+        var file = seller.findImage(auth.findCurrentUserId(request).orElse(null), filename);
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).header("X-Content-Type-Options", "nosniff")
                 .contentType(filename.endsWith(".png") ? MediaType.IMAGE_PNG : MediaType.IMAGE_JPEG)
                 .body(new FileSystemResource(file));

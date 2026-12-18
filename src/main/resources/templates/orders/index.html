@@ -8,9 +8,10 @@
     <link rel="stylesheet" href="/css/listings.css">
     <link rel="stylesheet" href="/css/orders.css">
     <script type="module" src="/js/orders.js"></script>
+    <link rel="stylesheet" th:href="@{/css/storefront.css}">
 </head>
-<body>
-    <header th:replace="~{layout/header :: siteHeader(@{/marketplace}, ~{layout/header :: marketplaceActions(true)})}"></header>
+<body class="storefront">
+    <header th:replace="~{layout/header :: siteHeader}"></header>
     <main class="catalog-layout" data-order-list>
         <div class="manage-heading">
             <h1>Giao dịch của tôi</h1>
@@ -19,5 +20,6 @@
         <p class="status" role="status" aria-live="polite">Đang tải giao dịch…</p>
         <div class="manage-list" data-orders></div>
     </main>
+    <footer th:replace="~{layout/footer :: siteFooter}"></footer>
 </body>
 </html>

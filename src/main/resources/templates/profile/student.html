@@ -6,13 +6,15 @@
     <title>Hồ sơ sinh viên · VKU Student Marketplace</title>
     <link rel="stylesheet" href="/css/marketplace.css">
     <script type="module" src="/js/marketplace.js"></script>
+    <link rel="stylesheet" th:href="@{/css/storefront.css}">
 </head>
-<body>
-    <header th:replace="~{layout/header :: siteHeader(null, ~{layout/header :: accountActions('Điều hướng', @{/marketplace}, 'Khám phá tin đăng')})}"></header>
+<body class="storefront">
+    <header th:replace="~{layout/header :: siteHeader}"></header>
     <main class="profile-layout">
         <div class="intro">
             <h1>Hồ sơ sinh viên</h1>
             <p>Điền các trường bắt buộc để sử dụng chức năng của sàn.</p>
+            <section th:replace="~{profile/avatar :: avatarEditor}"></section>
         </div>
         <section class="card" aria-label="Thông tin hồ sơ">
             <p class="status" role="status" aria-live="polite">Đang tải hồ sơ…</p>
@@ -46,5 +48,6 @@
             </form>
         </section>
     </main>
+    <footer th:replace="~{layout/footer :: siteFooter}"></footer>
 </body>
 </html>

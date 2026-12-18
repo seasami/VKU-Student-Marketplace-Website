@@ -1,0 +1,143 @@
+import { request } from "./marketplace.js";
+
+function showNotice(output, message, isError = false) {
+    output.textContent = message;
+    output.hidden = !message;
+    output.classList.toggle("error", isError);
+}
+
+const account = document.querySelector(".store-account");
+if (account) {
+    const summary = account.querySelector("summary");
+    account.addEventListener("pointerenter", event => {
+        if (event.pointerType === "mouse") account.open = true;
+    });
+    account.addEventListener("pointerleave", event => {
+        if (event.pointerType === "mouse" && !account.contains(document.activeElement)) account.open = false;
+    });
+    account.addEventListener("focusout", event => {
+        if (!account.contains(event.relatedTarget)) account.open = false;
+    });
+    account.addEventListener("keydown", event => {
+        if (event.key !== "Escape" || !account.open) return;
+        account.open = false;
+        summary.focus();
+    });
+    document.addEventListener("pointerdown", event => {
+        if (!account.contains(event.target)) account.open = false;
+    });
+
+    const logout = account.querySelector("[data-logout]");
+    logout.addEventListener("click", async () => {
+        logout.disabled = true;
+        try {
+            await request(logout.dataset.url, "POST", {});
+            location.assign(logout.dataset.redirect);
+        } catch (error) {
+            showNotice(account.querySelector(".account-notice"), error.message, true);
+            logout.disabled = false;
+        }
+    });
+}
+
+function setPasswordVisibility(button, shown) {
+    const input = document.getElementById(button.getAttribute("aria-controls"));
+    input.type = shown ? "text" : "password";
+    button.textContent = shown ? "Ẩn" : "Hiện";
+    button.setAttribute("aria-label", button.textContent + " " + button.dataset.label.toLowerCase());
+}
+
+for (const button of document.querySelectorAll("[data-password-toggle]")) {
+    const input = document.getElementById(button.getAttribute("aria-controls"));
+    setPasswordVisibility(button, false);
+    button.hidden = false;
+    input.form?.addEventListener("reset", () => setPasswordVisibility(button, false));
+    button.addEventListener("click", () => setPasswordVisibility(button, input.type === "password"));
+}
+
+const passwordForm = document.querySelector("[data-password-form]");
+if (passwordForm) {
+    const submit = passwordForm.querySelector("button[type=submit]");
+    const output = document.querySelector("[data-password-status]");
+    const password = passwordForm.elements.namedItem("newPassword");
+    const confirmation = passwordForm.elements.namedItem("confirmPassword");
+
+    function validateNewPassword() {
+        const limit = Number(password.dataset.maxBytes);
+        password.setCustomValidity(new TextEncoder().encode(password.value).length > limit
+            ? `Mật khẩu không được vượt quá ${limit} byte UTF-8.` : "");
+        confirmation.setCustomValidity(confirmation.value && confirmation.value !== password.value
+            ? "Xác nhận mật khẩu mới không khớp." : "");
+    }
+
+    password.addEventListener("input", validateNewPassword);
+    confirmation.addEventListener("input", validateNewPassword);
+    passwordForm.addEventListener("submit", async event => {
+        event.preventDefault();
+        validateNewPassword();
+        if (!passwordForm.reportValidity()) return;
+        submit.disabled = true;
+        showNotice(output, "");
+        try {
+            await request(passwordForm.action, "PUT", Object.fromEntries(new FormData(passwordForm)));
+            passwordForm.reset();
+            showNotice(output, "Đã đổi mật khẩu.");
+        } catch (error) {
+            showNotice(output, error.message, true);
+        } finally {
+            submit.disabled = false;
+        }
+    });
+}
+
+const avatarPreviews = document.querySelectorAll("[data-avatar-url]");
+function showAvatar(preview, visible) {
+    preview.querySelector("[data-avatar-image]").hidden = !visible;
+    preview.querySelector("[data-avatar-default]").hidden = visible;
+}
+
+for (const preview of avatarPreviews) {
+    const image = preview.querySelector("[data-avatar-image]");
+    image.addEventListener("error", () => showAvatar(preview, false));
+    if (image.complete && !image.naturalWidth) showAvatar(preview, false);
+}
+
+const avatarForm = document.querySelector("[data-avatar-form]");
+if (avatarForm) {
+    const submit = avatarForm.querySelector("button[type=submit]");
+    const remove = avatarForm.querySelector("[data-avatar-remove]");
+    const output = document.querySelector("[data-avatar-status]");
+
+    async function saveAvatar(method, payload) {
+        submit.disabled = remove.disabled = true;
+        showNotice(output, "");
+        try {
+            await request(avatarForm.action, method, payload);
+            const hasPhoto = method === "PUT";
+            for (const preview of avatarPreviews) {
+                const image = preview.querySelector("[data-avatar-image]");
+                if (hasPhoto) {
+                    const url = new URL(preview.dataset.avatarUrl, location.href);
+                    url.searchParams.set("v", Date.now());
+                    image.src = url.href;
+                } else {
+                    image.removeAttribute("src");
+                }
+                showAvatar(preview, hasPhoto);
+            }
+            remove.hidden = !hasPhoto;
+            avatarForm.reset();
+            showNotice(output, hasPhoto ? "Đã cập nhật ảnh đại diện." : "Đã gỡ ảnh đại diện.");
+        } catch (error) {
+            showNotice(output, error.message, true);
+        } finally {
+            submit.disabled = remove.disabled = false;
+        }
+    }
+
+    avatarForm.addEventListener("submit", event => {
+        event.preventDefault();
+        saveAvatar("PUT", new FormData(avatarForm));
+    });
+    remove.addEventListener("click", () => saveAvatar("DELETE"));
+}

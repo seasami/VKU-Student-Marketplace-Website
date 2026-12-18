@@ -18,6 +18,7 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.ModelAndView;
 
 import com.studentmarketplace.services.AuthService;
+import com.studentmarketplace.services.SimulatedPaymentService;
 import com.studentmarketplace.services.TradeService;
 import com.studentmarketplace.utilities.ValidationUtil;
 
@@ -33,7 +34,7 @@ public class TradeController {
 
     public record Purchase(String productId, Integer quantity, String paymentMethod) {}
     public record CreatedOrder(String id) {}
-    public record Action(String action, String reason) {}
+    public record Action(String action, String reason, String paymentCode) {}
     public record MessageInput(String body) {}
     public record ReviewInput(Integer rating, String comment) {}
 
@@ -76,7 +77,15 @@ public class TradeController {
     @PostMapping(path = "/api/marketplace/orders/{id}/actions", consumes = MediaType.APPLICATION_JSON_VALUE)
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void act(HttpServletRequest request, @PathVariable("id") String id, @RequestBody Action input) throws SQLException {
-        trades.act(auth.requireStudentProfile(request), ValidationUtil.parseId(id), input.action(), input.reason());
+        trades.act(auth.requireStudentProfile(request), ValidationUtil.parseId(id),
+                input.action(), input.reason(), input.paymentCode());
+    }
+
+    @PostMapping("/api/marketplace/orders/{id}/payment-code")
+    public SimulatedPaymentService.IssuedCode paymentCode(HttpServletRequest request, HttpServletResponse response,
+                                                        @PathVariable("id") String id) throws SQLException {
+        response.setHeader(HttpHeaders.CACHE_CONTROL, CacheControl.noStore().getHeaderValue());
+        return trades.issuePaymentCode(auth.requireStudentProfile(request), ValidationUtil.parseId(id));
     }
 
     @PostMapping(path = "/api/marketplace/orders/{id}/messages", consumes = MediaType.APPLICATION_JSON_VALUE)

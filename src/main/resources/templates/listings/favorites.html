@@ -7,9 +7,10 @@
     <link rel="stylesheet" href="/css/marketplace.css">
     <link rel="stylesheet" href="/css/listings.css">
     <script type="module" src="/js/student-listings.js"></script>
+    <link rel="stylesheet" th:href="@{/css/storefront.css}">
 </head>
-<body>
-    <header th:replace="~{layout/header :: siteHeader(@{/marketplace}, ~{layout/header :: marketplaceActions(true)})}"></header>
+<body class="storefront">
+    <header th:replace="~{layout/header :: siteHeader}"></header>
     <main class="catalog-layout" data-saved-listings>
         <div class="manage-heading">
             <h1>Tin yêu thích</h1>
@@ -18,5 +19,6 @@
         <p class="status" role="status" aria-live="polite">Đang tải tin đã lưu…</p>
         <div class="manage-list" data-favorite-list></div>
     </main>
+    <footer th:replace="~{layout/footer :: siteFooter}"></footer>
 </body>
 </html>

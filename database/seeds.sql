@@ -121,6 +121,27 @@ WHERE NOT EXISTS (
   SELECT 1 FROM product AS p WHERE p.seller_id = mau.ma_nguoi_ban AND p.title = mau.tieu_de
 );
 
+-- Ảnh minh họa của các tin đăng mẫu.
+INSERT INTO product_image (product_id, storage_path, alt_text, sort_order)
+SELECT p.product_id, CONCAT('/images/demo-listings/', mau.ten_tep), mau.mo_ta_anh, mau.thu_tu
+FROM (
+  SELECT 'gia_huy_mau' AS nguoi_ban, 'Bàn phím có dây' AS tieu_de, 'ban-phim-co-day.jpg' AS ten_tep,
+         'Bàn phím màu đen với dây cắm' AS mo_ta_anh, 0 AS thu_tu
+  UNION ALL SELECT 'minh_anh_mau', 'Ba lô đi học màu xanh', 'ba-lo-xanh.jpg', 'Ba lô màu xanh nhìn từ phía trước', 0
+  UNION ALL SELECT 'thao_nguyen_mau', 'Đèn bàn học ba mức sáng', 'den-ban-trang.jpg', 'Đèn bàn màu trắng, dây sạc và hộp', 0
+  UNION ALL SELECT 'gia_huy_mau', 'Bộ cầu lông hai vợt', 'cau-long-01.jpg', 'Hai vợt cầu lông và túi đựng', 0
+  UNION ALL SELECT 'gia_huy_mau', 'Bộ cầu lông hai vợt', 'cau-long-02.jpg', 'Cận cảnh tay cầm của hai vợt cầu lông', 1
+  UNION ALL SELECT 'thao_nguyen_mau', 'Xe đạp đi học màu đen', 'xe-dap-den-01.jpg', 'Toàn cảnh xe đạp đen nhìn ngang', 0
+  UNION ALL SELECT 'thao_nguyen_mau', 'Xe đạp đi học màu đen', 'xe-dap-den-02.jpg', 'Xe đạp đen nhìn từ chính diện lệch góc', 1
+  UNION ALL SELECT 'thao_nguyen_mau', 'Xe đạp đi học màu đen', 'xe-dap-den-03.jpg', 'Cận cảnh đèn và tay lái xe đạp đen', 2
+) AS mau
+JOIN user AS u ON u.username = mau.nguoi_ban
+JOIN product AS p ON p.seller_id = u.user_id AND p.title = mau.tieu_de
+WHERE NOT EXISTS (
+  SELECT 1 FROM product_image AS i
+  WHERE i.product_id = p.product_id AND i.storage_path = CONCAT('/images/demo-listings/', mau.ten_tep)
+);
+
 SET @giao_trinh = (
   SELECT MIN(product_id) FROM product WHERE seller_id = @minh_anh AND title = 'Giáo trình Cơ sở dữ liệu'
 );

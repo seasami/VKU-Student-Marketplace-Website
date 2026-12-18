@@ -33,6 +33,8 @@ public class AuthService {
     private record LoginSession(Long userId, long version) implements Serializable {}
     public record SessionProfile(String role, boolean completed) {}
 
+    public record HeaderAccount(Long userId, String username, boolean student) {}
+
     private static class ProfileIncompleteException extends IllegalStateException {
         ProfileIncompleteException(String message) {
             super(message);
@@ -148,6 +150,15 @@ public class AuthService {
         return requireActiveAccount(request).getUserId();
     }
 
+    public Optional<Long> findCurrentUserId(HttpServletRequest request) throws SQLException {
+        return findActiveSessionUser(request).map(User::getUserId);
+    }
+
+    public Optional<HeaderAccount> getHeaderAccount(HttpServletRequest request) throws SQLException {
+        return findActiveSessionUser(request)
+                .map(user -> new HeaderAccount(user.getUserId(), user.getUsername(), STUDENT.equals(user.getRole())));
+    }
+
     public void changePassword(HttpServletRequest request, String currentPassword, String newPassword)
             throws SQLException {
         User user = requireActiveAccount(request);
@@ -159,7 +170,7 @@ public class AuthService {
         }
     }
 
-    Long requireAdmin(HttpServletRequest request, String action) throws SQLException {
+    public Long requireAdmin(HttpServletRequest request, String action) throws SQLException {
         User user = requireActiveAccount(request);
         if (!ADMIN.equals(user.getRole())) {
             throw new SecurityException("Chỉ quản trị viên mới có quyền " + action + ".");

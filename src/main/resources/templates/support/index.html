@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="vi" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Hỗ trợ · VKU Student Marketplace</title>
+    <link rel="stylesheet" href="/css/marketplace.css">
+    <link rel="stylesheet" href="/css/listings.css">
+    <link rel="stylesheet" href="/css/orders.css">
+    <script type="module" src="/js/support.js"></script>
+    <link rel="stylesheet" th:href="@{/css/storefront.css}">
+</head>
+<body class="storefront">
+    <header th:replace="~{layout/header :: siteHeader}"></header>
+    <main class="catalog-layout">
+        <h1>Hỗ trợ</h1>
+        <p class="status" role="status" hidden></p>
+        <div class="order-columns">
+            <div class="order-stack">
+                <section class="card" th:if="${studentViewer}">
+                    <h2>Tạo phiếu hỗ trợ</h2>
+                    <form class="order-form" data-create-ticket>
+                        <label>Tiêu đề <input name="subject" maxlength="180" required></label>
+                        <label>Mô tả <textarea name="description" maxlength="5000" rows="4" required></textarea></label>
+                        <label>Mức ưu tiên
+                            <select name="priority">
+                                <option value="LOW">Thấp</option><option value="NORMAL" selected>Bình thường</option>
+                                <option value="HIGH">Cao</option><option value="URGENT">Khẩn</option>
+                            </select>
+                        </label>
+                        <button type="submit">Gửi phiếu</button>
+                    </form>
+                </section>
+                <section class="card">
+                    <h2>Phiếu hỗ trợ</h2>
+                    <label>Trạng thái
+                        <select data-ticket-filter>
+                            <option value="">Tất cả</option><option value="OPEN">Mới</option>
+                            <option value="IN_PROGRESS">Đang xử lý</option><option value="RESOLVED">Đã giải quyết</option>
+                            <option value="CLOSED">Đã đóng</option>
+                        </select>
+                    </label>
+                    <nav class="order-stack" aria-label="Danh sách phiếu hỗ trợ" data-tickets></nav>
+                </section>
+            </div>
+            <section class="card" data-ticket hidden>
+                <h2 data-ticket-title></h2>
+                <p data-ticket-status></p>
+                <p data-ticket-description></p>
+                <p data-resolution hidden></p>
+                <div class="order-chat" role="log" aria-label="Phản hồi" data-replies></div>
+                <form class="order-form" data-reply-form hidden>
+                    <label>Phản hồi <textarea name="body" maxlength="5000" rows="3" required></textarea></label>
+                    <button type="submit">Gửi phản hồi</button>
+                </form>
+                <div class="marketplace-actions">
+                    <button class="secondary" type="button" data-ticket-action="CLAIM" hidden>Nhận xử lý</button>
+                    <button class="secondary" type="button" data-ticket-action="CLOSE" hidden>Đóng phiếu</button>
+                </div>
+                <form class="order-form" data-resolve-form hidden>
+                    <label>Kết quả xử lý <textarea name="note" maxlength="1000" rows="3" required></textarea></label>
+                    <button type="submit">Lưu kết quả</button>
+                </form>
+            </section>
+        </div>
+    </main>
+    <footer th:replace="~{layout/footer :: siteFooter}"></footer>
+</body>
+</html>

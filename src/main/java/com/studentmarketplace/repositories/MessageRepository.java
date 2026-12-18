@@ -48,6 +48,23 @@ public class MessageRepository {
         }
     }
 
+    public int insertForParticipant(Long conversationId, Long sender, String body) throws SQLException {
+        String sql = """
+                INSERT INTO message (conversation_id, buyer_id, seller_id, sender_id, body)
+                SELECT conversation_id, buyer_id, seller_id, ?, ?
+                FROM conversation
+                WHERE conversation_id = ? AND status = 'OPEN' AND ? IN (buyer_id, seller_id)
+                """;
+        try (Connection connection = DatabaseConnection.getConnection();
+             PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setLong(1, sender);
+            statement.setString(2, body);
+            statement.setLong(3, conversationId);
+            statement.setLong(4, sender);
+            return statement.executeUpdate();
+        }
+    }
+
     public Long insert(Connection connection, Message message) throws SQLException {
         String sql = "INSERT INTO message (conversation_id, buyer_id, seller_id, sender_id, body) VALUES (?, ?, ?, ?, ?)";
         try (PreparedStatement statement = connection.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
@@ -99,7 +116,7 @@ public class MessageRepository {
                 resultSet.getLong("seller_id"),
                 resultSet.getLong("sender_id"),
                 resultSet.getString("body"),
-                resultSet.getTimestamp("sent_at").toLocalDateTime(),
+                resultSet.getObject("sent_at", LocalDateTime.class),
                 readAt
         );
     }

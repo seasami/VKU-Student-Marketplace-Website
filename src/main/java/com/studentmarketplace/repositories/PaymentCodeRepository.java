@@ -27,9 +27,14 @@ public class PaymentCodeRepository {
     }
 
     public Optional<PaymentCode> findByCodeHash(String codeHash) throws SQLException {
+        try (Connection connection = DatabaseConnection.getConnection()) {
+            return findByCodeHash(connection, codeHash);
+        }
+    }
+
+    public Optional<PaymentCode> findByCodeHash(Connection connection, String codeHash) throws SQLException {
         String sql = "SELECT * FROM payment_code WHERE code_hash = ?";
-        try (Connection connection = DatabaseConnection.getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql)) {
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setString(1, codeHash);
             try (ResultSet resultSet = statement.executeQuery()) {
                 if (resultSet.next()) {
@@ -56,9 +61,14 @@ public class PaymentCodeRepository {
     }
 
     public Long insert(PaymentCode paymentCode) throws SQLException {
+        try (Connection connection = DatabaseConnection.getConnection()) {
+            return insert(connection, paymentCode);
+        }
+    }
+
+    public Long insert(Connection connection, PaymentCode paymentCode) throws SQLException {
         String sql = "INSERT INTO payment_code (order_id, code_hash, amount, expires_at) SELECT order_id, ?, ?, ? FROM market_order WHERE order_id = ? AND payment_method = 'BANK_TRANSFER'";
-        try (Connection connection = DatabaseConnection.getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql, PreparedStatement.RETURN_GENERATED_KEYS)) {
+        try (PreparedStatement statement = connection.prepareStatement(sql, PreparedStatement.RETURN_GENERATED_KEYS)) {
             statement.setString(1, paymentCode.getCodeHash());
             statement.setBigDecimal(2, paymentCode.getAmount());
             statement.setObject(3, paymentCode.getExpiresAt());
@@ -78,9 +88,14 @@ public class PaymentCodeRepository {
     }
 
     public int markAsUsed(Long codeId) throws SQLException {
+        try (Connection connection = DatabaseConnection.getConnection()) {
+            return markAsUsed(connection, codeId);
+        }
+    }
+
+    public int markAsUsed(Connection connection, Long codeId) throws SQLException {
         String sql = "UPDATE payment_code SET status = 'USED', used_at = CURRENT_TIMESTAMP WHERE payment_code_id = ? AND status = 'PENDING' AND expires_at > CURRENT_TIMESTAMP";
-        try (Connection connection = DatabaseConnection.getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql)) {
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setLong(1, codeId);
             return statement.executeUpdate();
         }
@@ -104,6 +119,18 @@ public class PaymentCodeRepository {
         }
     }
 
+    public void invalidatePending(Connection connection, Long orderId) throws SQLException {
+        String sql = """
+                UPDATE payment_code
+                SET status = IF(expires_at <= CURRENT_TIMESTAMP, 'EXPIRED', 'CANCELLED')
+                WHERE order_id = ? AND status = 'PENDING'
+                """;
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setLong(1, orderId);
+            statement.executeUpdate();
+        }
+    }
+
     private PaymentCode mapPaymentCode(ResultSet resultSet) throws SQLException {
         LocalDateTime usedAt = resultSet.getObject("used_at", LocalDateTime.class);
         return new PaymentCode(
@@ -112,9 +139,9 @@ public class PaymentCodeRepository {
                 resultSet.getString("code_hash"),
                 resultSet.getBigDecimal("amount"),
                 resultSet.getString("status"),
-                resultSet.getTimestamp("expires_at").toLocalDateTime(),
+                resultSet.getObject("expires_at", LocalDateTime.class),
                 usedAt,
-                resultSet.getTimestamp("created_at").toLocalDateTime()
+                resultSet.getObject("created_at", LocalDateTime.class)
         );
     }
 }

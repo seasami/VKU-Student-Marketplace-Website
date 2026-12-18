@@ -23,6 +23,13 @@ BEFORE UPDATE ON user
 FOR EACH ROW
 SET NEW.session_version = OLD.session_version + (NEW.status <> OLD.status);
 
+CREATE TABLE user_avatar (
+  user_id BIGINT UNSIGNED NOT NULL,
+  image_data MEDIUMBLOB NOT NULL,
+  PRIMARY KEY (user_id),
+  CONSTRAINT fk_user_avatar_user FOREIGN KEY (user_id) REFERENCES user(user_id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
 CREATE TABLE student (
   user_id BIGINT UNSIGNED NOT NULL,
   fullname VARCHAR(160) NULL DEFAULT NULL,
@@ -162,6 +169,17 @@ CREATE TABLE favorite (
   PRIMARY KEY (user_id,product_id),
   CONSTRAINT fk_favorite_user FOREIGN KEY (user_id) REFERENCES user(user_id) ON DELETE CASCADE,
   CONSTRAINT fk_favorite_product FOREIGN KEY (product_id) REFERENCES product(product_id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+CREATE TABLE cart_item (
+  buyer_id BIGINT UNSIGNED NOT NULL,
+  product_id BIGINT UNSIGNED NOT NULL,
+  quantity INT UNSIGNED NOT NULL,
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (buyer_id,product_id),
+  CONSTRAINT chk_cart_item_quantity CHECK (quantity > 0),
+  CONSTRAINT fk_cart_item_buyer FOREIGN KEY (buyer_id) REFERENCES user(user_id) ON DELETE CASCADE,
+  CONSTRAINT fk_cart_item_product FOREIGN KEY (product_id) REFERENCES product(product_id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
 CREATE TABLE market_order (

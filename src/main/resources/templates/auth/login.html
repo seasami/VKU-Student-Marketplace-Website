@@ -6,24 +6,24 @@
     <title>Đăng nhập · VKU Student Marketplace</title>
     <link rel="stylesheet" href="/css/marketplace.css">
     <script type="module" src="/js/marketplace.js"></script>
+    <link rel="stylesheet" th:href="@{/css/storefront.css}">
 </head>
-<body>
-    <header th:replace="~{layout/header :: siteHeader(@{/login}, ~{layout/header :: actionLink(@{/register}, 'Đăng ký')})}"></header>
+<body class="storefront">
+    <header th:replace="~{layout/header :: siteHeader}"></header>
     <main class="auth-layout">
         <section class="auth-panel" aria-labelledby="login-title">
             <h1 id="login-title">Đăng nhập</h1>
             <p class="status" role="status" aria-live="polite" hidden></p>
-            <form data-auth="login">
+            <form method="post" data-auth="login">
                 <label>Tên người dùng
                     <input name="username" autocomplete="username" maxlength="100" required autofocus>
                 </label>
-                <label>Mật khẩu
-                    <input name="password" type="password" autocomplete="current-password" maxlength="128" required>
-                </label>
+                <div th:replace="~{layout/fields :: password('password', 'Mật khẩu', 'current-password', null)}"></div>
                 <button type="submit">Đăng nhập</button>
             </form>
             <p class="footnote">Chưa có tài khoản? <a href="/register">Đăng ký tài khoản</a></p>
         </section>
     </main>
+    <footer th:replace="~{layout/footer :: siteFooter}"></footer>
 </body>
 </html>

@@ -48,8 +48,8 @@ if (reportForm) {
     const type = reportForm.elements.namedItem("type");
     const submit = reportForm.querySelector('button[type="submit"]');
     const params = new URLSearchParams(location.search);
-    if (params.get("type") === "PRODUCT") type.value = "PRODUCT";
-    for (const fieldName of ["username", "productId"]) {
+    if (Object.hasOwn(targetTypes, params.get("type"))) type.value = params.get("type");
+    for (const fieldName of ["username", "productId", "messageId", "reviewId"]) {
         reportForm.elements.namedItem(fieldName).value = params.get(fieldName) ?? "";
     }
 

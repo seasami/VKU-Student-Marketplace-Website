@@ -27,10 +27,15 @@ public class WithdrawalRequestRepository {
     }
 
     public List<WithdrawalRequest> findBySellerId(Long sellerId) throws SQLException {
-        String sql = "SELECT * FROM withdrawal_request WHERE seller_id = ?";
+        try (Connection connection = DatabaseConnection.getConnection()) {
+            return findBySellerId(connection, sellerId);
+        }
+    }
+
+    public List<WithdrawalRequest> findBySellerId(Connection connection, Long sellerId) throws SQLException {
+        String sql = "SELECT * FROM withdrawal_request WHERE seller_id = ? ORDER BY withdrawal_id DESC";
         List<WithdrawalRequest> withdrawalRequests = new ArrayList<>();
-        try (Connection connection = DatabaseConnection.getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql)) {
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setLong(1, sellerId);
             try (ResultSet resultSet = statement.executeQuery()) {
                 while (resultSet.next()) {
@@ -42,11 +47,12 @@ public class WithdrawalRequestRepository {
     }
 
     public List<WithdrawalRequest> findByStatus(String status) throws SQLException {
-        String sql = "SELECT * FROM withdrawal_request WHERE status = ?";
+        String sql = "SELECT * FROM withdrawal_request WHERE (? IS NULL OR status = ?) ORDER BY requested_at DESC, withdrawal_id DESC";
         List<WithdrawalRequest> withdrawalRequests = new ArrayList<>();
         try (Connection connection = DatabaseConnection.getConnection();
              PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setString(1, status);
+            statement.setString(2, status);
             try (ResultSet resultSet = statement.executeQuery()) {
                 while (resultSet.next()) {
                     withdrawalRequests.add(mapWithdrawalRequest(resultSet));
@@ -57,9 +63,14 @@ public class WithdrawalRequestRepository {
     }
 
     public Long insert(WithdrawalRequest withdrawalRequest) throws SQLException {
+        try (Connection connection = DatabaseConnection.getConnection()) {
+            return insert(connection, withdrawalRequest);
+        }
+    }
+
+    public Long insert(Connection connection, WithdrawalRequest withdrawalRequest) throws SQLException {
         String sql = "INSERT INTO withdrawal_request (seller_id, amount, seller_note) VALUES (?, ?, ?)";
-        try (Connection connection = DatabaseConnection.getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql, PreparedStatement.RETURN_GENERATED_KEYS)) {
+        try (PreparedStatement statement = connection.prepareStatement(sql, PreparedStatement.RETURN_GENERATED_KEYS)) {
             statement.setLong(1, withdrawalRequest.getSellerId());
             statement.setBigDecimal(2, withdrawalRequest.getAmount());
             statement.setString(3, withdrawalRequest.getSellerNote());
@@ -78,9 +89,14 @@ public class WithdrawalRequestRepository {
     }
 
     public int approve(Long adminId, String adminNote, Long withdrawalRequestId) throws SQLException {
+        try (Connection connection = DatabaseConnection.getConnection()) {
+            return approve(connection, adminId, adminNote, withdrawalRequestId);
+        }
+    }
+
+    public int approve(Connection connection, Long adminId, String adminNote, Long withdrawalRequestId) throws SQLException {
         String sql = "UPDATE withdrawal_request SET status = 'APPROVED', processed_at = CURRENT_TIMESTAMP, processed_by = ?, admin_note = ? WHERE withdrawal_id = ? AND status = 'PENDING'";
-        try (Connection connection = DatabaseConnection.getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql)) {
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setLong(1, adminId);
             statement.setString(2, adminNote);
             statement.setLong(3, withdrawalRequestId);
@@ -89,9 +105,14 @@ public class WithdrawalRequestRepository {
     }
 
     public int reject(Long adminId, String adminNote, Long withdrawalRequestId) throws SQLException {
+        try (Connection connection = DatabaseConnection.getConnection()) {
+            return reject(connection, adminId, adminNote, withdrawalRequestId);
+        }
+    }
+
+    public int reject(Connection connection, Long adminId, String adminNote, Long withdrawalRequestId) throws SQLException {
         String sql = "UPDATE withdrawal_request SET status = 'REJECTED', processed_at = CURRENT_TIMESTAMP, processed_by = ?, admin_note = ? WHERE withdrawal_id = ? AND status = 'PENDING'";
-        try (Connection connection = DatabaseConnection.getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql)) {
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setLong(1, adminId);
             statement.setString(2, adminNote);
             statement.setLong(3, withdrawalRequestId);
@@ -100,9 +121,14 @@ public class WithdrawalRequestRepository {
     }
 
     public int cancel(Long withdrawalRequestId, Long sellerId) throws SQLException {
+        try (Connection connection = DatabaseConnection.getConnection()) {
+            return cancel(connection, withdrawalRequestId, sellerId);
+        }
+    }
+
+    public int cancel(Connection connection, Long withdrawalRequestId, Long sellerId) throws SQLException {
         String sql = "UPDATE withdrawal_request SET status = 'CANCELLED' WHERE withdrawal_id = ? AND seller_id = ? AND status = 'PENDING'";
-        try (Connection connection = DatabaseConnection.getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql)) {
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setLong(1, withdrawalRequestId);
             statement.setLong(2, sellerId);
             return statement.executeUpdate();
@@ -117,7 +143,7 @@ public class WithdrawalRequestRepository {
                 resultSet.getLong("seller_id"),
                 resultSet.getBigDecimal("amount"),
                 resultSet.getString("status"),
-                resultSet.getTimestamp("requested_at").toLocalDateTime(),
+                resultSet.getObject("requested_at", LocalDateTime.class),
                 processedAt,
                 processedBy,
                 resultSet.getString("seller_note"),

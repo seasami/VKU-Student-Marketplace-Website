@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="vi" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Tin nhắn · VKU Student Marketplace</title>
+    <link rel="stylesheet" href="/css/marketplace.css">
+    <link rel="stylesheet" href="/css/listings.css">
+    <link rel="stylesheet" href="/css/orders.css">
+    <script type="module" src="/js/messages.js"></script>
+    <link rel="stylesheet" th:href="@{/css/storefront.css}">
+</head>
+<body class="storefront">
+    <header th:replace="~{layout/header :: siteHeader}"></header>
+    <main class="catalog-layout">
+        <h1>Tin nhắn</h1>
+        <p class="status" role="status" aria-live="polite" hidden></p>
+        <div class="order-columns">
+            <nav class="card" aria-label="Cuộc trò chuyện">
+                <h2>Cuộc trò chuyện</h2>
+                <div class="order-stack" data-conversation-list></div>
+            </nav>
+            <section class="card" data-conversation hidden>
+                <h2 data-conversation-title></h2>
+                <div class="order-chat" role="log" aria-label="Lịch sử tin nhắn" data-messages></div>
+                <p data-conversation-closed hidden>Cuộc trò chuyện hiện chỉ xem được lịch sử.</p>
+                <form class="order-form" data-message-form hidden>
+                    <label>Tin nhắn <textarea name="body" rows="3" maxlength="2000" required></textarea></label>
+                    <button type="submit">Gửi tin nhắn</button>
+                </form>
+            </section>
+        </div>
+    </main>
+    <footer th:replace="~{layout/footer :: siteFooter}"></footer>
+</body>
+</html>

@@ -91,6 +91,7 @@ if (managePage) {
         selectedId = item?.id ?? null;
         imageCount = 0;
         form.reset();
+        files.required = !item;
         copy.replaceChildren();
         form.elements.namedItem("stock").value = item?.stock ?? 1;
         if (item) {
@@ -160,17 +161,27 @@ if (managePage) {
         submit.disabled = cancel.disabled = newButton.disabled = true;
         let saved = false;
         try {
-            if (selectedId) await request(`${api}/${encodeURIComponent(selectedId)}`, "PUT", payload);
-            else selectedId = (await request(api, "POST", payload)).id;
-            saved = true;
-            for (const file of selectedFiles) {
+            if (selectedId) {
+                await request(`${api}/${encodeURIComponent(selectedId)}`, "PUT", payload);
+                saved = true;
+                for (const file of selectedFiles) {
+                    const upload = new FormData();
+                    upload.set("image", file);
+                    await request(`${api}/${encodeURIComponent(selectedId)}/images`, "POST", upload);
+                }
+            } else {
                 const upload = new FormData();
-                upload.set("image", file);
-                await request(`${api}/${encodeURIComponent(selectedId)}/images`, "POST", upload);
+                upload.set("listing", new Blob([JSON.stringify(payload)], { type: "application/json" }));
+                for (const file of selectedFiles) upload.append("images", file);
+                await request(api, "POST", upload);
             }
             editor.hidden = true;
-            await load();
-            notice("Đã lưu tin đăng.");
+            try {
+                await load();
+                notice("Đã lưu tin đăng.");
+            } catch (error) {
+                notice(`Đã lưu tin đăng. Chưa tải lại được danh sách. ${error.message}`, true);
+            }
         } catch (error) {
             if (!saved || error.status === 401 || error.status === 403) onError(error);
             else {

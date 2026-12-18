@@ -4,6 +4,7 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.time.LocalDateTime;
 import java.util.Optional;
 
 import com.studentmarketplace.models.PaymentDetail;
@@ -25,9 +26,14 @@ public class PaymentDetailRepository {
     }
 
     public Optional<PaymentDetail> findByOrderId(Long orderId) throws SQLException {
+        try (Connection connection = DatabaseConnection.getConnection()) {
+            return findByOrderId(connection, orderId);
+        }
+    }
+
+    public Optional<PaymentDetail> findByOrderId(Connection connection, Long orderId) throws SQLException {
         String sql = "SELECT * FROM payment_detail WHERE order_id = ?";
-        try (Connection connection = DatabaseConnection.getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql)) {
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setLong(1, orderId);
             try (ResultSet resultSet = statement.executeQuery()) {
                 if (resultSet.next()) {
@@ -53,9 +59,14 @@ public class PaymentDetailRepository {
     }
 
     public Long insert(PaymentDetail paymentDetail) throws SQLException {
+        try (Connection connection = DatabaseConnection.getConnection()) {
+            return insert(connection, paymentDetail);
+        }
+    }
+
+    public Long insert(Connection connection, PaymentDetail paymentDetail) throws SQLException {
         String sql = "INSERT INTO payment_detail (order_id, payment_code_id, amount, fee_rule_id, fee_rate_snapshot, fee_amount, seller_net_amount) SELECT ?, pc.payment_code_id, ?, ?, ?, ?, ? FROM payment_code pc JOIN market_order mo ON mo.order_id = pc.order_id WHERE pc.payment_code_id = ? AND pc.order_id = ? AND mo.payment_method = 'BANK_TRANSFER'";
-        try (Connection connection = DatabaseConnection.getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql, PreparedStatement.RETURN_GENERATED_KEYS)) {
+        try (PreparedStatement statement = connection.prepareStatement(sql, PreparedStatement.RETURN_GENERATED_KEYS)) {
             statement.setLong(1, paymentDetail.getOrderId());
             statement.setBigDecimal(2, paymentDetail.getAmount());
             JdbcUtil.setNullableLong(statement, 3, paymentDetail.getFeeRuleId());
@@ -100,7 +111,7 @@ public class PaymentDetailRepository {
                 resultSet.getBigDecimal("fee_amount"),
                 resultSet.getBigDecimal("seller_net_amount"),
                 resultSet.getString("status"),
-                resultSet.getTimestamp("confirmed_at").toLocalDateTime()
+                resultSet.getObject("confirmed_at", LocalDateTime.class)
         );
     }
 }

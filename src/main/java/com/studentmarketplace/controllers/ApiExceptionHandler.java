@@ -13,6 +13,7 @@ import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import com.studentmarketplace.services.AuthService;
 import com.studentmarketplace.services.AdministrationService;
 import com.studentmarketplace.services.RegistrationMailer;
+import com.studentmarketplace.services.MessagingService;
 import com.studentmarketplace.services.RegistrationVerification;
 import com.studentmarketplace.services.SellerListingService;
 import com.studentmarketplace.services.TradeService;
@@ -20,6 +21,11 @@ import com.studentmarketplace.services.TradeService;
 @RestControllerAdvice(basePackageClasses = RegisterController.class)
 public class ApiExceptionHandler {
     public record ApiError(String message) {}
+
+    @ExceptionHandler(MessagingService.ConversationNotFoundException.class)
+    public ResponseEntity<ApiError> conversationNotFound(MessagingService.ConversationNotFoundException exception) {
+        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(new ApiError(exception.getMessage()));
+    }
 
     @ExceptionHandler(AdministrationService.ItemNotFoundException.class)
     public ResponseEntity<ApiError> itemNotFound(AdministrationService.ItemNotFoundException exception) {

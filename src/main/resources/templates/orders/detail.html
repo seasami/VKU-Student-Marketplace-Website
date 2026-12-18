@@ -8,9 +8,10 @@
     <link rel="stylesheet" href="/css/listings.css">
     <link rel="stylesheet" href="/css/orders.css">
     <script type="module" src="/js/orders.js"></script>
+    <link rel="stylesheet" th:href="@{/css/storefront.css}">
 </head>
-<body>
-    <header th:replace="~{layout/header :: siteHeader(@{/marketplace}, ~{layout/header :: marketplaceActions(true)})}"></header>
+<body class="storefront">
+    <header th:replace="~{layout/header :: siteHeader}"></header>
     <main class="catalog-layout" data-order-detail>
         <div class="manage-heading">
             <a href="/marketplace/orders">← Giao dịch của tôi</a>
@@ -24,6 +25,13 @@
                     <h1 data-order-title></h1>
                     <dl class="listing-facts" data-trade-facts></dl>
                     <div class="marketplace-actions" data-trade-actions></div>
+                    <form class="order-form" data-transfer-form hidden>
+                        <p class="hint">Mã chỉ dùng để xác nhận thanh toán trong bản mô phỏng.</p>
+                        <button type="button" class="secondary" data-issue-code>Tạo mã mô phỏng</button>
+                        <output data-issued-code aria-live="polite"></output>
+                        <label>Mã thanh toán <input name="paymentCode" maxlength="64" autocomplete="off" required></label>
+                        <button type="submit">Xác nhận thanh toán mô phỏng</button>
+                    </form>
                     <form class="order-form" data-cancel-form hidden>
                         <label>Lý do hủy (không bắt buộc)<textarea name="reason" maxlength="500" rows="2"></textarea></label>
                         <div class="marketplace-actions">
@@ -39,6 +47,7 @@
                 <section class="card" data-review-section hidden>
                     <h2>Đánh giá giao dịch</h2>
                     <p data-saved-review hidden></p>
+                    <p data-received-review hidden></p>
                     <form class="order-form" data-review-form hidden>
                         <label>Điểm đánh giá
                             <select name="rating" required>
@@ -53,7 +62,7 @@
             </div>
             <section class="card">
                 <h2>Trao đổi</h2>
-                <div class="order-chat" data-messages></div>
+                <div class="order-chat" role="log" aria-label="Lịch sử tin nhắn" data-messages></div>
                 <form class="order-form" data-message-form hidden>
                     <label>Tin nhắn<textarea name="body" rows="3" maxlength="2000" required></textarea></label>
                     <button type="submit">Gửi tin nhắn</button>
@@ -62,5 +71,6 @@
             </section>
         </div>
     </main>
+    <footer th:replace="~{layout/footer :: siteFooter}"></footer>
 </body>
 </html>

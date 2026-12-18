@@ -6,21 +6,23 @@
     <title>Chi tiết tin đăng · VKU Student Marketplace</title>
     <link rel="stylesheet" href="/css/marketplace.css">
     <link rel="stylesheet" href="/css/listings.css">
+    <link rel="stylesheet" href="/css/storefront.css">
     <script type="module" src="/js/listings.js"></script>
 </head>
-<body>
-    <header th:replace="~{layout/header :: siteHeader(@{/marketplace}, ~{layout/header :: marketplaceActions(${studentViewer})})}"></header>
-    <main class="catalog-layout" data-listing-detail>
+<body class="storefront">
+    <header th:replace="~{layout/header :: siteHeader}"></header>
+    <main class="store-content" data-listing-detail>
         <a class="back-to-list" href="/marketplace" data-back-to-list>← Quay lại danh sách tin</a>
         <p class="status" role="status" aria-live="polite">Đang tải tin đăng…</p>
-        <article class="listing-detail" data-article hidden>
-            <div class="listing-gallery" data-gallery></div>
+        <article class="listing-detail store-detail" data-article hidden>
+            <section class="card listing-gallery" aria-label="Ảnh sản phẩm" data-gallery></section>
             <div class="card detail-info">
                 <p class="listing-meta" data-category></p>
                 <h1 data-title></h1>
+                <dl class="listing-facts" data-facts></dl>
+            </div>
+            <aside class="card store-purchase" aria-label="Mua hàng và liên hệ">
                 <p class="listing-price" data-price></p>
-                <button th:if="${studentViewer}" type="button" class="secondary listing-favorite"
-                        data-favorite-button aria-pressed="false" disabled>Lưu vào yêu thích</button>
                 <form th:if="${studentViewer}" class="purchase-form" data-purchase-form hidden>
                     <label>Số lượng <input name="quantity" type="number" min="1" value="1" required></label>
                     <label>Thanh toán mô phỏng
@@ -30,20 +32,28 @@
                         </select>
                     </label>
                     <button type="submit">Gửi yêu cầu mua</button>
+                    <button class="store-cta" type="button" data-add-to-cart>Thêm vào giỏ hàng</button>
                 </form>
-                <dl class="listing-facts" data-facts></dl>
-                <div class="marketplace-actions">
-                    <a data-report-listing hidden>Báo cáo tin</a>
-                    <a data-report-seller hidden>Báo cáo người bán</a>
+                <div class="store-detail-actions">
+                    <a th:if="${guestViewer}" class="store-cta" href="/login" data-guest-purchase>Thêm vào giỏ hàng</a>
+                    <a th:if="${guestViewer}" class="secondary" href="/login" data-guest-message>Nhắn người bán</a>
+                    <button th:if="${studentViewer}" class="secondary" type="button" data-start-chat hidden>Nhắn người bán</button>
+                    <button th:if="${studentReady}" type="button" class="secondary"
+                            data-favorite-button aria-pressed="false" disabled>Lưu vào yêu thích</button>
+                    <a th:unless="${guestViewer}" data-report-listing hidden>Báo cáo tin</a>
+                    <a th:unless="${guestViewer}" data-report-seller hidden>Báo cáo người bán</a>
                 </div>
-                <h2>Mô tả</h2>
+            </aside>
+            <section class="card store-description" aria-labelledby="description-title">
+                <h2 id="description-title">Mô tả</h2>
                 <p class="listing-description" data-description></p>
                 <section data-specifications hidden>
                     <h2>Thông tin bổ sung</h2>
                     <dl class="listing-facts" data-extra-facts></dl>
                 </section>
-            </div>
+            </section>
         </article>
     </main>
+    <footer th:replace="~{layout/footer :: siteFooter}"></footer>
 </body>
 </html>

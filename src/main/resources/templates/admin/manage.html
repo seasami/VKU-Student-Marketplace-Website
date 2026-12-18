@@ -8,9 +8,10 @@
     <link rel="stylesheet" href="/css/listings.css">
     <link rel="stylesheet" href="/css/moderation.css">
     <script type="module" src="/js/moderation.js"></script>
+    <link rel="stylesheet" th:href="@{/css/storefront.css}">
 </head>
-<body>
-    <header th:replace="~{layout/header :: siteHeader(@{/marketplace}, ~{layout/header :: marketplaceActions(false)})}"></header>
+<body class="storefront">
+    <header th:replace="~{layout/header :: siteHeader}"></header>
     <main class="catalog-layout" data-admin-panel>
         <h1>Quản trị</h1>
         <nav class="marketplace-actions moderation-tabs" aria-label="Mục quản trị">
@@ -50,10 +51,10 @@
         </section>
         <section class="card moderation-editor" data-account-editor hidden>
             <h2>Thêm tài khoản</h2>
-            <form class="moderation-form" data-account-form>
+            <form class="moderation-form" method="post" data-account-form>
                 <label>Tên người dùng <input name="username" maxlength="100" required></label>
                 <label>Email <input name="email" type="email" maxlength="254" required></label>
-                <label>Mật khẩu <input name="password" type="password" minlength="8" autocomplete="new-password" required></label>
+                <div th:replace="~{layout/fields :: password('password', 'Mật khẩu', 'new-password', 8)}"></div>
                 <label>Vai trò
                     <select name="role"><option value="STUDENT">Sinh viên</option><option value="ADMIN">Quản trị viên</option></select>
                 </label>
@@ -65,5 +66,6 @@
         </section>
         <div class="manage-list" data-admin-results></div>
     </main>
+    <footer th:replace="~{layout/footer :: siteFooter}"></footer>
 </body>
 </html>

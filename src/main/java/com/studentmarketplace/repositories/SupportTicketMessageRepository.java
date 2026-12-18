@@ -94,7 +94,7 @@ public class SupportTicketMessageRepository {
                 resultSet.getLong("ticket_id"),
                 resultSet.getLong("sender_id"),
                 resultSet.getString("body"),
-                resultSet.getTimestamp("sent_at").toLocalDateTime(),
+                resultSet.getObject("sent_at", LocalDateTime.class),
                 readAt
         );
     }

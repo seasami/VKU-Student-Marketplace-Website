@@ -30,12 +30,6 @@ public class LoginController {
         this.authService = authService;
     }
 
-    @GetMapping("/")
-    public ModelAndView home(HttpServletRequest request, HttpServletResponse response) throws SQLException {
-        response.setHeader(HttpHeaders.CACHE_CONTROL, CacheControl.noStore().getHeaderValue());
-        return new ModelAndView("redirect:" + landingPage(request));
-    }
-
     @GetMapping(path = {"/login", "/views/login/index.html"}, produces = MediaType.TEXT_HTML_VALUE)
     public ModelAndView showPage(HttpServletRequest request, HttpServletResponse response) throws SQLException {
         response.setHeader(HttpHeaders.CACHE_CONTROL, CacheControl.noStore().getHeaderValue());

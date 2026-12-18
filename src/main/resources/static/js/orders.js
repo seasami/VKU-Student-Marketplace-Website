@@ -68,13 +68,20 @@ if (detail) {
     const cancel = detail.querySelector("[data-cancel-form]");
     const message = detail.querySelector("[data-message-form]");
     const review = detail.querySelector("[data-review-form]");
+    const transfer = detail.querySelector("[data-transfer-form]");
+    const issueCode = transfer.querySelector("[data-issue-code]");
+    const issuedCode = transfer.querySelector("[data-issued-code]");
     const reload = detail.querySelector("[data-reload]");
     const reviewSection = detail.querySelector("[data-review-section]");
     let busy = false;
+    let chatVersion = 0;
+    let polling = false;
+    let messageCount = -1;
 
     async function execute(run) {
         if (busy) return;
         busy = true;
+        chatVersion++;
         reload.disabled = true;
         try {
             await run();
@@ -103,6 +110,32 @@ if (detail) {
         return button;
     }
 
+    function renderChat(result) {
+        const chat = detail.querySelector("[data-messages]");
+        if (messageCount !== result.messages.length) {
+            const scrollToEnd = messageCount < 0 || chat.scrollHeight - chat.scrollTop - chat.clientHeight < 24
+                || result.messages.at(-1)?.mine;
+            chat.replaceChildren(...result.messages.map(item => {
+                const bubble = text("article", "");
+                bubble.className = item.mine ? "order-message mine" : "order-message";
+                const meta = text("span", `${item.mine ? "Bạn" : result.order.counterparty} · ${dateTime(item.at)}`);
+                meta.className = "hint";
+                bubble.append(meta, text("p", item.body));
+                if (!item.mine) {
+                    const link = text("a", "Báo cáo tin nhắn");
+                    link.href = "/marketplace/report?" + new URLSearchParams({ type: "MESSAGE", messageId: item.id });
+                    bubble.append(link);
+                }
+                return bubble;
+            }));
+            if (!result.messages.length) chat.append(text("p", "Chưa có tin nhắn."));
+            if (scrollToEnd) chat.scrollTop = chat.scrollHeight;
+            messageCount = result.messages.length;
+        }
+        message.hidden = !result.canMessage;
+        detail.querySelector("[data-chat-closed]").hidden = result.canMessage;
+    }
+
     async function load() {
         const result = await request(path);
         const order = result.order;
@@ -119,7 +152,16 @@ if (detail) {
                 ["Người bán", result.sellerConfirmed ? "Đã xác nhận" : "Chưa xác nhận"]);
         }
         facts.replaceChildren(...values.flatMap(([label, value]) => [text("dt", label), text("dd", value)]));
-        buttons.replaceChildren(...result.actions.filter(action => action in actions).map(actionButton));
+        const transferPending = order.paymentMethod === "BANK_TRANSFER" && result.actions.includes("PAY");
+        transfer.hidden = !transferPending;
+        if (!transferPending) issuedCode.textContent = "";
+        buttons.replaceChildren(...result.actions.filter(action => action in actions && !(action === "PAY" && transferPending))
+            .map(actionButton));
+        if (result.payment) {
+            const fees = [["Phí mô phỏng", money.format(result.payment.feeAmount)],
+                ["Người bán thực nhận", money.format(result.payment.sellerNetAmount)]];
+            facts.append(...fees.flatMap(([label, value]) => [text("dt", label), text("dd", value)]));
+        }
         if (!result.actions.includes("CANCEL")) cancel.hidden = true;
         const timeline = detail.querySelector("[data-history]");
         timeline.replaceChildren(...result.history.map(event => {
@@ -130,26 +172,22 @@ if (detail) {
             row.append(meta);
             return row;
         }));
-        const chat = detail.querySelector("[data-messages]");
-        chat.replaceChildren(...result.messages.map(item => {
-            const bubble = text("article", "");
-            bubble.className = item.mine ? "order-message mine" : "order-message";
-            const meta = text("span", `${item.mine ? "Bạn" : order.counterparty} · ${dateTime(item.at)}`);
-            meta.className = "hint";
-            bubble.append(meta, text("p", item.body));
-            return bubble;
-        }));
-        if (!result.messages.length) chat.append(text("p", "Chưa có tin nhắn."));
-        chat.scrollTop = chat.scrollHeight;
-        message.hidden = !result.canMessage;
-        detail.querySelector("[data-chat-closed]").hidden = result.canMessage;
+        renderChat(result);
         const existing = detail.querySelector("[data-saved-review]");
+        const received = detail.querySelector("[data-received-review]");
         const canReview = result.actions.includes("REVIEW");
-        reviewSection.hidden = !(result.rating || canReview);
+        reviewSection.hidden = !(result.rating || result.receivedRating || canReview);
         review.hidden = !canReview;
         existing.hidden = !result.rating;
-        if (result.rating) {
-            existing.textContent = `${result.rating.score}/5 sao${result.rating.comment ? " · " + result.rating.comment : ""}`;
+        received.hidden = !result.receivedRating;
+        for (const [target, rating, label] of [[existing, result.rating, "Bạn đã đánh giá"],
+            [received, result.receivedRating, "Đánh giá bạn nhận được"]]) {
+            if (rating) target.textContent = `${label}: ${rating.score}/5 sao${rating.comment ? " · " + rating.comment : ""}`;
+        }
+        if (result.receivedRating) {
+            const link = text("a", "Báo cáo đánh giá");
+            link.href = "/marketplace/report?" + new URLSearchParams({ type: "REVIEW", reviewId: result.receivedRating.id });
+            received.append(" ", link);
         }
         area.hidden = false;
         notify("");
@@ -169,9 +207,32 @@ if (detail) {
     }
 
     submit(cancel, "actions", data => ({ action: "CANCEL", reason: data.get("reason") }));
+    submit(transfer, "actions", data => ({ action: "PAY", paymentCode: data.get("paymentCode") }));
     submit(message, "messages", data => ({ body: data.get("body") }));
     submit(review, "review", data => ({ rating: Number(data.get("rating")), comment: data.get("comment") }));
     detail.querySelector("[data-close-cancel]").addEventListener("click", () => { cancel.hidden = true; });
     reload.addEventListener("click", () => execute(() => {}));
+    issueCode.addEventListener("click", () => {
+        if (busy) return;
+        issueCode.disabled = true;
+        execute(async () => {
+            const result = await request(path + "/payment-code", "POST");
+            issuedCode.textContent = `Mã: ${result.code} · Hết hạn ${dateTime(result.expiresAt)}`;
+            transfer.elements.paymentCode.focus();
+        }).finally(() => { issueCode.disabled = false; });
+    });
     execute(() => {});
+    setInterval(async () => {
+        if (document.hidden || area.hidden || busy || polling) return;
+        const version = chatVersion;
+        polling = true;
+        try {
+            const result = await request(path);
+            if (version === chatVersion) renderChat(result);
+        } catch (error) {
+            if (version === chatVersion && (error.status === 401 || error.status === 403)) report(error);
+        } finally {
+            polling = false;
+        }
+    }, 5000);
 }

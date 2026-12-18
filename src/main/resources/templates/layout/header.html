@@ -1,34 +1,54 @@
-<header class="site-header" xmlns:th="http://www.thymeleaf.org" th:fragment="siteHeader(brandUrl, actions)">
-    <a class="brand" th:if="${brandUrl != null}" th:href="${brandUrl}" th:insert="~{layout/header :: brandContent}"></a>
-    <span class="brand" th:unless="${brandUrl != null}" th:insert="~{layout/header :: brandContent}"></span>
-    <th:block th:replace="${actions}"></th:block>
+<header id="site-top" class="store-header" xmlns:th="http://www.thymeleaf.org" th:fragment="siteHeader">
+    <div class="store-header-main">
+        <a class="brand store-brand" th:href="@{/marketplace}">
+            <img class="brand-logo" th:src="@{/images/logo.png}" alt="VKU" width="1200" height="613">
+            <span>Student Marketplace</span>
+        </a>
+        <form class="store-search" th:action="@{/marketplace}" method="get" role="search" aria-label="Tìm tin đăng">
+            <input type="search" name="q" aria-label="Từ khóa tìm kiếm" maxlength="180"
+                   placeholder="Tìm sách, đồ điện tử, đồ dùng…">
+            <button type="submit">Tìm kiếm</button>
+        </form>
+        <a th:if="${siteAccount == null}" class="store-login" th:href="@{/login}">Đăng nhập</a>
+        <details th:if="${siteAccount != null}" class="store-account">
+            <summary class="store-account-toggle">
+                <span th:replace="~{layout/header :: accountAvatar}"></span>
+                <span class="store-username" th:text="${siteAccount.username}"></span>
+            </summary>
+            <nav class="store-account-menu" aria-label="Tài khoản">
+                <a th:if="${siteAccount.student}" th:href="@{/marketplace/favorites}">Yêu thích</a>
+                <a th:href="@{/marketplace/profile}">Hồ sơ của tôi</a>
+                <a th:href="@{/account/password}">Đổi mật khẩu</a>
+                <button type="button" data-logout th:data-url="@{/api/auth/logout}"
+                        th:data-redirect="@{/login}">Đăng xuất</button>
+                <p class="account-notice" role="status" hidden></p>
+            </nav>
+        </details>
+    </div>
+    <div class="store-header-menu">
+        <nav class="marketplace-actions" aria-label="Điều hướng chính">
+            <a class="secondary" th:href="@{/marketplace}">Tin đăng</a>
+            <th:block th:if="${siteAccount != null}">
+                <th:block th:if="${siteAccount.student}">
+                    <a class="secondary" th:href="@{/marketplace/my-listings}">Tin của tôi</a>
+                    <a class="secondary" th:href="@{/marketplace/cart}">Giỏ hàng</a>
+                    <a class="secondary" th:href="@{/marketplace/orders}">Giao dịch</a>
+                    <a class="secondary" th:href="@{/marketplace/messages}">Tin nhắn</a>
+                </th:block>
+                <a class="secondary" th:unless="${siteAccount.student}" th:href="@{/admin/manage}">Quản trị</a>
+                <a class="secondary" th:href="@{/marketplace/report}">Báo cáo</a>
+                <a class="secondary" th:href="@{/marketplace/support}">Hỗ trợ</a>
+                <a class="secondary" th:href="@{/marketplace/wallet}">Ví mô phỏng</a>
+            </th:block>
+            <a class="secondary" th:if="${siteAccount == null}" th:href="@{/register}">Đăng ký</a>
+        </nav>
+    </div>
+    <script type="module" th:src="@{/js/site.js}"></script>
 </header>
 
-<th:block th:fragment="brandContent">
-    <img class="brand-logo" th:src="@{/images/logo.png}" alt="VKU" width="1200" height="613">
-    <span>Student Marketplace</span>
-</th:block>
-
-<a class="secondary" th:fragment="actionLink(url, label)" th:href="${url}" th:text="${label}"></a>
-
-<nav class="marketplace-actions" th:fragment="accountActions(navigationLabel, url, label)"
-     th:aria-label="${navigationLabel}">
-    <a th:replace="~{layout/header :: actionLink(${url}, ${label})}"></a>
-    <button class="secondary" type="button" data-logout>Đăng xuất</button>
-</nav>
-
-<nav class="marketplace-actions" th:fragment="marketplaceActions(studentViewer)" aria-label="Tài khoản">
-    <a class="secondary" th:if="${studentViewer}" th:href="@{/marketplace/my-listings}">Tin của tôi</a>
-    <a class="secondary" th:if="${studentViewer}" th:href="@{/marketplace/favorites}">Yêu thích</a>
-    <a class="secondary" th:if="${studentViewer}" th:href="@{/marketplace/orders}">Giao dịch</a>
-    <a class="secondary" th:unless="${studentViewer}" th:href="@{/admin/manage}">Quản trị</a>
-    <a class="secondary" th:href="@{/marketplace/report}">Báo cáo</a>
-    <a class="secondary" th:href="@{/marketplace/profile}">Hồ sơ của tôi</a>
-    <button class="secondary" type="button" data-logout>Đăng xuất</button>
-</nav>
-
-<nav class="marketplace-actions" th:fragment="adminActions" aria-label="Quản trị">
-    <a class="secondary" th:href="@{/admin/manage}">Quản trị</a>
-    <a class="secondary" th:href="@{/marketplace}">Duyệt tin đăng</a>
-    <button class="secondary" type="button" data-logout>Đăng xuất</button>
-</nav>
+<span class="account-avatar" xmlns:th="http://www.thymeleaf.org" th:fragment="accountAvatar"
+      th:data-avatar-url="@{/api/account/avatar}" aria-hidden="true">
+    <span class="avatar-fallback" data-avatar-default th:hidden="${siteHasAvatar == true}"></span>
+    <img alt="" data-avatar-image th:hidden="${siteHasAvatar != true}"
+         th:src="${siteHasAvatar == true} ? @{/api/account/avatar} : ${null}">
+</span>

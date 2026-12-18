@@ -32,7 +32,7 @@ function element(tag, className, text) {
     return node;
 }
 
-function listingImage(image, title) {
+function listingImage(image, title, loading = "lazy") {
     const figure = element("div", "listing-image");
     const placeholder = element("span", "listing-image-placeholder", "Chưa có ảnh");
     figure.append(placeholder);
@@ -47,7 +47,7 @@ function listingImage(image, title) {
     if (url.protocol !== "https:" && url.protocol !== "http:") return figure;
     const photo = element("img");
     photo.alt = image.alt || title;
-    photo.loading = "lazy";
+    photo.loading = loading;
     photo.addEventListener("load", () => { placeholder.hidden = true; });
     photo.addEventListener("error", () => { photo.remove(); });
     figure.append(photo);
@@ -75,6 +75,8 @@ function listingCard(listing, params) {
 }
 
 if (filters) {
+    const search = document.querySelector(".store-search");
+    const searchField = search.elements.namedItem("q");
     const results = document.querySelector("[data-listings]");
     const pagination = document.querySelector("[data-pagination]");
     const categoryField = filters.elements.namedItem("category");
@@ -109,6 +111,7 @@ if (filters) {
     async function loadListings() {
         const currentRequest = ++requestNumber;
         const params = new URLSearchParams(location.search);
+        searchField.value = params.get("q") || "";
         for (const field of filters.querySelectorAll("input, select")) {
             field.value = params.get(field.name) || "";
         }
@@ -130,14 +133,29 @@ if (filters) {
         }
     }
 
-    filters.addEventListener("submit", event => {
-        event.preventDefault();
+    function applyFilters() {
         const params = new URLSearchParams();
         for (const [name, value] of new FormData(filters)) {
             if (value.trim()) params.set(name, value.trim());
         }
-        history.pushState(null, "", listUrl(params));
+        const url = listUrl(params);
+        if (location.pathname === "/") {
+            location.assign(url);
+            return;
+        }
+        history.pushState(null, "", url);
         loadListings();
+    }
+
+    filters.addEventListener("submit", event => {
+        event.preventDefault();
+        applyFilters();
+    });
+    search.addEventListener("submit", event => {
+        event.preventDefault();
+        if (!filters.reportValidity()) return;
+        filters.elements.namedItem("q").value = searchField.value;
+        applyFilters();
     });
     addEventListener("popstate", loadListings);
     loadListings();
@@ -148,8 +166,43 @@ if (detail) {
     const favoriteButton = detail.querySelector("[data-favorite-button]");
     const favoritePath = `/api/marketplace/favorites/${encodeURIComponent(id)}`;
     const purchase = detail.querySelector("[data-purchase-form]");
+    const addToCart = purchase?.querySelector("[data-add-to-cart]");
+    const chatButton = detail.querySelector("[data-start-chat]");
+    const loginUrl = "/login?" + new URLSearchParams({ next: location.pathname });
+    for (const link of detail.querySelectorAll("[data-guest-purchase], [data-guest-message]")) link.href = loginUrl;
     const returnFilters = new URLSearchParams(new URLSearchParams(location.search).get("from") || "");
     detail.querySelector("[data-back-to-list]").href = listUrl(returnFilters);
+    document.querySelector(".store-search input").value = returnFilters.get("q") || "";
+
+    function renderGallery(images, title) {
+        const gallery = detail.querySelector("[data-gallery]");
+        const preview = element("div", "store-gallery-preview");
+        preview.append(listingImage(images[0], title, "eager"));
+        gallery.replaceChildren(preview);
+        if (images.length < 2) return;
+
+        const thumbnails = element("div", "store-thumbnails");
+        let activeThumbnail;
+        images.forEach((image, index) => {
+            const button = element("button", "store-thumbnail");
+            button.type = "button";
+            button.setAttribute("aria-label", `Xem ảnh ${index + 1}`);
+            button.setAttribute("aria-pressed", String(index === 0));
+            if (index === 0) activeThumbnail = button;
+            const thumbnail = listingImage(image, title);
+            thumbnail.setAttribute("aria-hidden", "true");
+            button.append(thumbnail);
+            button.addEventListener("click", () => {
+                if (activeThumbnail === button) return;
+                activeThumbnail.setAttribute("aria-pressed", "false");
+                button.setAttribute("aria-pressed", "true");
+                activeThumbnail = button;
+                preview.replaceChildren(listingImage(image, title, "eager"));
+            });
+            thumbnails.append(button);
+        });
+        gallery.append(thumbnails);
+    }
 
     function addFact(list, label, value) {
         if (value == null || value === "") return;
@@ -192,9 +245,38 @@ if (detail) {
             });
             location.assign(`/marketplace/orders/${encodeURIComponent(order.id)}`);
         } catch (error) {
-            handleError(error);
+            if (error.status === 401) location.assign(loginUrl);
+            else handleError(error);
         } finally {
             submit.disabled = false;
+        }
+    });
+
+    chatButton?.addEventListener("click", async () => {
+        chatButton.disabled = true;
+        try {
+            const thread = await request("/api/marketplace/conversations", "POST", { productId: id });
+            location.assign("/marketplace/messages?" + new URLSearchParams({ conversation: thread.id }));
+        } catch (error) {
+            if (error.status === 401) location.assign(loginUrl);
+            else showStatus(error.message, true);
+        } finally {
+            chatButton.disabled = false;
+        }
+    });
+
+    addToCart?.addEventListener("click", async () => {
+        const quantity = purchase.elements.namedItem("quantity");
+        if (!quantity.reportValidity()) return;
+        addToCart.disabled = true;
+        try {
+            await request(`/api/marketplace/cart/${encodeURIComponent(id)}`, "PUT", { quantity: quantity.valueAsNumber });
+            showStatus("Đã lưu tin vào giỏ hàng.");
+        } catch (error) {
+            if (error.status === 401) location.assign(loginUrl);
+            else showStatus(error.message, true);
+        } finally {
+            addToCart.disabled = false;
         }
     });
 
@@ -202,20 +284,21 @@ if (detail) {
         try {
             const response = await request(`/api/marketplace/listings/${encodeURIComponent(id)}`);
             const listing = response.listing;
-            if (!response.ownListing) {
-                const listingReport = detail.querySelector("[data-report-listing]");
-                const sellerReport = detail.querySelector("[data-report-seller]");
+            const listingReport = detail.querySelector("[data-report-listing]");
+            const sellerReport = detail.querySelector("[data-report-seller]");
+            if (!response.ownListing && listingReport) {
                 listingReport.href = "/marketplace/report?" + new URLSearchParams({ type: "PRODUCT", productId: listing.id });
                 sellerReport.href = "/marketplace/report?" + new URLSearchParams({ type: "USER", username: response.seller });
                 listingReport.hidden = sellerReport.hidden = false;
             }
+            if (chatButton) chatButton.hidden = response.ownListing;
             document.title = `${listing.title} · VKU Student Marketplace`;
             detail.querySelector("[data-category]").textContent = listing.category;
             detail.querySelector("[data-title]").textContent = listing.title;
             detail.querySelector("[data-price]").textContent = currency.format(listing.price);
             detail.querySelector("[data-description]").textContent = response.description;
             const gallery = response.images.length ? response.images : [listing.image];
-            detail.querySelector("[data-gallery]").append(...gallery.map(image => listingImage(image, listing.title)));
+            renderGallery(gallery, listing.title);
             const facts = detail.querySelector("[data-facts]");
             addFact(facts, "Tình trạng", conditions[listing.condition] || listing.condition);
             addFact(facts, "Người bán", response.seller);
@@ -246,9 +329,13 @@ if (detail) {
             }
             showStatus("");
             if (favoriteButton) {
-                const favorite = await request(favoritePath);
-                renderFavorite(favorite.saved);
-                favoriteButton.disabled = false;
+                try {
+                    const favorite = await request(favoritePath);
+                    renderFavorite(favorite.saved);
+                    favoriteButton.disabled = false;
+                } catch (error) {
+                    showStatus(error.message, true);
+                }
             }
         } catch (error) {
             handleError(error);

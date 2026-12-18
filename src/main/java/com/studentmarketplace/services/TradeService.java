@@ -1,5 +1,7 @@
 package com.studentmarketplace.services;
 
+import static com.studentmarketplace.utilities.JdbcUtil.inTransaction;
+
 import java.math.BigDecimal;
 import java.sql.Connection;
 import java.sql.SQLException;
@@ -14,8 +16,8 @@ import com.studentmarketplace.models.MarketOrder;
 import com.studentmarketplace.models.Message;
 import com.studentmarketplace.models.OrderStatusHistory;
 import com.studentmarketplace.models.Review;
+import com.studentmarketplace.repositories.CartRepository;
 import com.studentmarketplace.repositories.ConversationRepository;
-import com.studentmarketplace.repositories.DatabaseConnection;
 import com.studentmarketplace.repositories.MarketOrderRepository;
 import com.studentmarketplace.repositories.MessageRepository;
 import com.studentmarketplace.repositories.OrderStatusHistoryRepository;
@@ -32,14 +34,23 @@ public class TradeService {
     private final MessageRepository messages = new MessageRepository();
     private final OrderStatusHistoryRepository history = new OrderStatusHistoryRepository();
     private final ReviewRepository reviews = new ReviewRepository();
+    private final CartRepository cart = new CartRepository();
+    private final SimulatedPaymentService payments;
+    private final WalletService wallet;
+
+    public TradeService(SimulatedPaymentService payments, WalletService wallet) {
+        this.payments = payments;
+        this.wallet = wallet;
+    }
 
     public record OrderView(String id, String productId, String title, String counterparty, String role, String status,
                             String paymentMethod, int quantity, BigDecimal amount, LocalDateTime createdAt) {}
     public record Event(String status, String note, LocalDateTime at) {}
-    public record ChatMessage(String body, boolean mine, LocalDateTime at) {}
-    public record Rating(int score, String comment) {}
-    public record Detail(OrderView order, List<Event> history, List<ChatMessage> messages, Rating rating,
-                         boolean canMessage, List<String> actions, boolean buyerConfirmed, boolean sellerConfirmed) {}
+    public record ChatMessage(String id, String body, boolean mine, LocalDateTime at) {}
+    public record Rating(String id, int score, String comment) {}
+    public record Detail(OrderView order, List<Event> history, List<ChatMessage> messages, Rating rating, Rating receivedRating,
+                         boolean canMessage, List<String> actions, boolean buyerConfirmed, boolean sellerConfirmed,
+                         SimulatedPaymentService.PaymentView payment) {}
 
     public static class OrderNotFoundException extends RuntimeException {
         public OrderNotFoundException() {
@@ -52,11 +63,27 @@ public class TradeService {
     }
 
     public Long create(Long buyer, Long productId, Integer quantity, String method) throws SQLException {
+        return inTransaction(connection -> create(connection, buyer, productId, quantity, method));
+    }
+
+    public Long createFromCart(Long buyer, Long productId, String method) throws SQLException {
+        return inTransaction(connection -> {
+            int quantity = cart.lockQuantity(connection, buyer, productId)
+                    .orElseThrow(() -> new AdministrationService.ItemNotFoundException("Tin không có trong giỏ hàng."));
+            Long id = create(connection, buyer, productId, quantity, method);
+            cart.delete(connection, buyer, productId);
+            return id;
+        });
+    }
+
+    private Long create(Connection connection, Long buyer, Long productId, Integer quantity, String method)
+            throws SQLException {
         if (quantity == null || quantity < 1) {
             throw new IllegalArgumentException("Số lượng mua phải ít nhất là 1.");
         }
         ValidationUtil.oneOf(method, "Phương thức thanh toán", "COD", "BANK_TRANSFER");
-        var listing = products.findAvailableListing(productId).orElseThrow(SellerListingService.ListingNotFoundException::new);
+        var listing = products.findAvailableListing(connection, productId)
+                .orElseThrow(SellerListingService.ListingNotFoundException::new);
         var product = listing.product();
         if (buyer.equals(product.getSellerId())) {
             throw new IllegalArgumentException("Bạn không thể đặt mua tin của chính mình.");
@@ -64,14 +91,12 @@ public class TradeService {
         if (quantity > product.getStockQuantity()) {
             throw new IllegalArgumentException("Số lượng mua vượt quá số lượng còn lại.");
         }
-        return transaction(connection -> {
-            Long id = orders.insert(connection,
-                    new MarketOrder(productId, buyer, product.getSellerId(), method, quantity, null, null));
-            MarketOrder order = orders.lockOrder(connection, id).orElseThrow(OrderNotFoundException::new);
-            conversations.ensureForOrder(connection, order);
-            record(connection, id, buyer, null, "PENDING_SELLER", null);
-            return id;
-        });
+        Long id = orders.insert(connection,
+                new MarketOrder(productId, buyer, product.getSellerId(), method, quantity, null, null));
+        MarketOrder order = orders.lockOrder(connection, id).orElseThrow(OrderNotFoundException::new);
+        conversations.ensureForOrder(connection, order);
+        record(connection, id, buyer, null, "PENDING_SELLER", null);
+        return id;
     }
 
     public Detail detail(Long actor, Long id) throws SQLException {
@@ -82,23 +107,36 @@ public class TradeService {
         var thread = conversations.findForOrder(order);
         var chat = thread.isEmpty() ? List.<ChatMessage>of() :
                 messages.findByConversationId(thread.get().getConversationId()).stream()
-                        .map(message -> new ChatMessage(message.getBody(), actor.equals(message.getSenderId()), message.getSentAt()))
+                        .map(message -> new ChatMessage(message.getMessageId().toString(), message.getBody(),
+                                actor.equals(message.getSenderId()), message.getSentAt()))
                         .toList();
-        Rating rating = reviews.findByOrderIdAndReviewerId(id, order.getBuyerId())
-                .map(review -> new Rating(review.getRating(), review.getComment())).orElse(null);
+        var ratings = reviews.findByOrderId(id);
+        Rating rating = ratings.stream().filter(review -> actor.equals(review.getReviewerId()))
+                .map(TradeService::ratingView).findFirst().orElse(null);
+        Rating receivedRating = ratings.stream().filter(review -> actor.equals(review.getRevieweeId()))
+                .map(TradeService::ratingView).findFirst().orElse(null);
         boolean canMessage = !TERMINAL.contains(order.getStatus()) && thread.map(c -> "OPEN".equals(c.getStatus())).orElse(true);
         var actions = new ArrayList<>(actions(order, actor));
-        if (rating == null && "COMPLETED".equals(order.getStatus()) && actor.equals(order.getBuyerId())) {
+        if (rating == null && "COMPLETED".equals(order.getStatus())) {
             actions.add("REVIEW");
         }
-        return new Detail(view(row, actor), events, chat, rating, canMessage, actions,
-                order.getBuyerConfirmedAt() != null, order.getSellerConfirmedAt() != null);
+        return new Detail(view(row, actor), events, chat, rating, receivedRating, canMessage, actions,
+                order.getBuyerConfirmedAt() != null, order.getSellerConfirmedAt() != null,
+                "BANK_TRANSFER".equals(order.getPaymentMethod()) ? payments.detail(id) : null);
     }
 
-    public void act(Long actor, Long id, String action, String reason) throws SQLException {
+    public SimulatedPaymentService.IssuedCode issuePaymentCode(Long buyer, Long id) throws SQLException {
+        return inTransaction(connection -> {
+            MarketOrder order = lockForParty(connection, id, buyer);
+            if (!buyer.equals(order.getBuyerId())) throw new SecurityException("Chỉ người mua được tạo mã.");
+            return payments.issue(connection, order);
+        });
+    }
+
+    public void act(Long actor, Long id, String action, String reason, String paymentCode) throws SQLException {
         ValidationUtil.oneOf(action, "Thao tác", "ACCEPT", "REJECT", "CANCEL", "PAY", "START_CONFIRMATION", "CONFIRM");
         String cancelReason = optionalText(reason, "Lý do hủy", 500);
-        transaction(connection -> {
+        inTransaction(connection -> {
             MarketOrder order = lockForParty(connection, id, actor);
             if (!actions(order, actor).contains(action)) {
                 throw new IllegalStateException("Vai trò hoặc trạng thái hiện tại không cho phép thao tác này.");
@@ -119,9 +157,13 @@ public class TradeService {
                     if (!orders.cancelOrder(connection, id, actor, cancelReason)) {
                         throw new IllegalStateException("Đơn đã thay đổi trạng thái và không thể hủy.");
                     }
+                    payments.invalidate(connection, id);
                     record(connection, id, actor, old, "CANCELLED", cancelReason);
                 }
                 case "PAY" -> {
+                    if ("BANK_TRANSFER".equals(order.getPaymentMethod())) {
+                        payments.confirm(connection, order, paymentCode);
+                    }
                     requireChanged(orders.simulatePayment(connection, id, actor));
                     String paid = "COD".equals(order.getPaymentMethod()) ? "PAID_COD" : "PAID_BANK_TRANSFER";
                     record(connection, id, actor, old, paid, "Thanh toán mô phỏng");
@@ -136,6 +178,7 @@ public class TradeService {
                     boolean buyer = actor.equals(order.getBuyerId());
                     requireChanged(buyer ? orders.buyerConfirm(connection, id, actor) : orders.sellerConfirm(connection, id, actor));
                     boolean completed = orders.completeOrder(connection, id) == 1;
+                    if (completed) wallet.creditCompletedOrder(connection, order);
                     record(connection, id, actor, old, completed ? "COMPLETED" : old,
                             buyer ? "Người mua đã xác nhận nhận hàng" : "Người bán đã xác nhận giao hàng");
                 }
@@ -147,7 +190,7 @@ public class TradeService {
 
     public void sendMessage(Long actor, Long id, String body) throws SQLException {
         ValidationUtil.requireText(body, "Tin nhắn", 2000);
-        transaction(connection -> {
+        inTransaction(connection -> {
             MarketOrder order = lockForParty(connection, id, actor);
             if (TERMINAL.contains(order.getStatus())) {
                 throw new IllegalStateException("Giao dịch đã kết thúc. Bạn vẫn có thể xem tin nhắn cũ.");
@@ -168,17 +211,15 @@ public class TradeService {
             throw new IllegalArgumentException("Điểm đánh giá phải từ 1 đến 5 sao.");
         }
         String comment = optionalText(text, "Nhận xét", 1000);
-        transaction(connection -> {
+        inTransaction(connection -> {
             MarketOrder order = lockForParty(connection, id, actor);
-            if (!actor.equals(order.getBuyerId())) {
-                throw new SecurityException("Chỉ người mua mới được đánh giá giao dịch này.");
-            }
             if (!"COMPLETED".equals(order.getStatus())) {
                 throw new IllegalStateException("Chỉ được đánh giá sau khi giao dịch hoàn tất.");
             }
             try {
+                Long recipient = actor.equals(order.getBuyerId()) ? order.getSellerId() : order.getBuyerId();
                 reviews.insert(connection, new Review(id, order.getBuyerId(), order.getSellerId(),
-                        actor, order.getSellerId(), stars, comment));
+                        actor, recipient, stars, comment));
             } catch (SQLException exception) {
                 if (exception.getErrorCode() == 1062) {
                     throw new IllegalStateException("Bạn đã đánh giá đơn này rồi.", exception);
@@ -214,6 +255,10 @@ public class TradeService {
                 order.getPaymentMethod(), order.getQuantity(), order.getItemAmount(), order.getCreatedAt());
     }
 
+    private static Rating ratingView(Review review) {
+        return new Rating(review.getReviewId().toString(), review.getRating(), review.getComment());
+    }
+
     private void record(Connection connection, Long id, Long actor, String previous, String status, String note) throws SQLException {
         history.insert(connection, new OrderStatusHistory(id, actor, previous, status, note));
     }
@@ -229,26 +274,4 @@ public class TradeService {
         if (rows != 1) throw new IllegalStateException("Trạng thái giao dịch đã thay đổi. Hãy tải lại trang.");
     }
 
-    @FunctionalInterface
-    private interface Transaction<T> {
-        T run(Connection connection) throws SQLException;
-    }
-
-    private static <T> T transaction(Transaction<T> operation) throws SQLException {
-        try (Connection connection = DatabaseConnection.getConnection()) {
-            connection.setAutoCommit(false);
-            try {
-                T result = operation.run(connection);
-                connection.commit();
-                return result;
-            } catch (SQLException | RuntimeException exception) {
-                try {
-                    connection.rollback();
-                } catch (SQLException rollbackError) {
-                    exception.addSuppressed(rollbackError);
-                }
-                throw exception;
-            }
-        }
-    }
 }
