@@ -1,4 +1,5 @@
 import { request } from "./marketplace.js";
+import { badge, setButtonBusy } from "./ui.js";
 
 const api = "/api/marketplace/wallet";
 const adminRequests = "/api/admin/withdrawals";
@@ -46,7 +47,7 @@ function rows(container, items, render, empty) {
 async function change(control, run) {
     if (busy) return;
     busy = true;
-    control.disabled = true;
+    const finish = setButtonBusy(control, "Đang xử lý…");
     status.hidden = true;
     try {
         await run();
@@ -55,15 +56,17 @@ async function change(control, run) {
         showError(error);
     } finally {
         busy = false;
-        control.disabled = false;
+        finish();
     }
 }
 
 function withdrawalRow(item) {
     const row = node("article", "");
     const owner = admin ? ` · Người bán #${item.sellerId}` : "";
-    row.append(node("h3", `#${item.id}${owner} · ${money.format(item.amount)}`),
-        node("p", `${labels[item.status]} · ${dateTime(item.requestedAt)}`));
+    row.className = "wallet-entry";
+    const date = node("p", ` · ${dateTime(item.requestedAt)}`);
+    date.prepend(badge(labels[item.status], item.status));
+    row.append(node("h3", `#${item.id}${owner} · ${money.format(item.amount)}`), date);
     if (item.sellerNote) row.append(node("p", item.sellerNote));
     if (item.adminNote) row.append(node("p", `Kết quả: ${item.adminNote}`));
     if (item.status !== "PENDING") return row;
@@ -86,7 +89,8 @@ function withdrawalRow(item) {
 function feeRow(fee) {
     const row = node("article", "");
     const percent = new Intl.NumberFormat("vi-VN", { style: "percent", maximumFractionDigits: 4 }).format(fee.rate);
-    row.append(node("h3", `Phí ${percent} · ${fee.active ? "Đã bật" : "Đã ngừng"}`),
+    row.className = "wallet-entry";
+    row.append(node("h3", `Phí ${percent}`), badge(fee.active ? "Đã bật" : "Đã ngừng", fee.active ? "ACTIVE" : "INACTIVE"),
         node("p", `${dateTime(fee.effectiveFrom)} – ${dateTime(fee.effectiveTo)}`));
     if (fee.active) row.append(button("Ngừng áp dụng", event => change(event.currentTarget,
         () => request(`${feeRules}/${fee.id}`, "DELETE"))));
@@ -129,4 +133,4 @@ fee?.addEventListener("submit", event => {
     });
 });
 admin?.querySelector("[data-withdrawal-filter]").addEventListener("change", () => load().catch(showError));
-load().catch(showError);
+load().then(() => { if (!busy) status.hidden = true; }).catch(showError);

@@ -12,9 +12,9 @@
 </head>
 <body class="storefront">
     <header th:replace="~{layout/header :: siteHeader}"></header>
-    <main class="catalog-layout">
+    <main id="main-content" tabindex="-1" class="catalog-layout">
         <h1>Ví mô phỏng</h1>
-        <p class="status" role="status" hidden></p>
+        <p class="status" role="status">Đang tải thông tin ví…</p>
         <div class="order-columns" th:if="${studentViewer}" data-seller-wallet>
             <section class="card">
                 <h2>Số dư mô phỏng</h2>

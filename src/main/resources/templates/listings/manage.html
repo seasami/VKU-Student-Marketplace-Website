@@ -6,12 +6,12 @@
     <title>Tin của tôi · VKU Student Marketplace</title>
     <link rel="stylesheet" href="/css/marketplace.css">
     <link rel="stylesheet" href="/css/listings.css">
-    <script type="module" src="/js/student-listings.js"></script>
-    <link rel="stylesheet" th:href="@{/css/storefront.css}">
+    <script type="module" th:src="@{/js/student-listings.js(v=2)}"></script>
+    <link rel="stylesheet" th:href="@{/css/storefront.css(v=6)}">
 </head>
 <body class="storefront">
     <header th:replace="~{layout/header :: siteHeader}"></header>
-    <main class="catalog-layout" data-manage-listings>
+    <main id="main-content" tabindex="-1" class="catalog-layout" data-manage-listings>
         <div class="manage-heading">
             <h1>Tin của tôi</h1>
             <button type="button" data-new-listing disabled>Đăng tin mới</button>
@@ -22,7 +22,7 @@
             <form class="manage-form" data-listing-form>
                 <label class="wide">Tiêu đề <input name="title" maxlength="180" required></label>
                 <label class="wide">Mô tả <textarea name="description" maxlength="10000" rows="4" required></textarea></label>
-                <label>Danh mục <select name="categoryId" required></select></label>
+                <div th:replace="~{layout/category-picker :: picker('categoryId', 'Chọn danh mục', true)}"></div>
                 <label>Tình trạng
                     <select name="condition" required>
                         <option value="NEW">Mới</option><option value="LIKE_NEW">Như mới</option>

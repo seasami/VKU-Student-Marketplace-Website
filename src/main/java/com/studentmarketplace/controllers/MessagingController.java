@@ -12,6 +12,7 @@ import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
@@ -34,6 +35,7 @@ public class MessagingController {
     public record StartConversation(String productId) {}
     public record ConversationId(String id) {}
     public record MessageInput(String body) {}
+    public record ReadInput(String throughMessageId) {}
 
     @GetMapping(path = "/marketplace/messages", produces = MediaType.TEXT_HTML_VALUE)
     public ModelAndView page(HttpServletRequest request, HttpServletResponse response) throws SQLException {
@@ -67,6 +69,14 @@ public class MessagingController {
     public void send(HttpServletRequest request, @PathVariable("id") String id, @RequestBody MessageInput input)
             throws SQLException {
         messaging.send(auth.requireStudentProfile(request), ValidationUtil.parseId(id), input.body());
+    }
+
+    @PutMapping(path = "/api/marketplace/conversations/{id}/read", consumes = MediaType.APPLICATION_JSON_VALUE)
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void read(HttpServletRequest request, @PathVariable("id") String id, @RequestBody ReadInput input)
+            throws SQLException {
+        messaging.markRead(auth.requireStudentProfile(request), ValidationUtil.parseId(id),
+                ValidationUtil.parseId(input.throughMessageId()));
     }
 
     private static void noStore(HttpServletResponse response) {

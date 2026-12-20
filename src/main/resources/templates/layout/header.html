@@ -1,46 +1,71 @@
 <header id="site-top" class="store-header" xmlns:th="http://www.thymeleaf.org" th:fragment="siteHeader">
+    <a class="skip-link" href="#main-content">Đến nội dung chính</a>
     <div class="store-header-main">
         <a class="brand store-brand" th:href="@{/marketplace}">
             <img class="brand-logo" th:src="@{/images/logo.png}" alt="VKU" width="1200" height="613">
-            <span>Student Marketplace</span>
+            <span>Student<br>Marketplace</span>
         </a>
         <form class="store-search" th:action="@{/marketplace}" method="get" role="search" aria-label="Tìm tin đăng">
             <input type="search" name="q" aria-label="Từ khóa tìm kiếm" maxlength="180"
                    placeholder="Tìm sách, đồ điện tử, đồ dùng…">
-            <button type="submit">Tìm kiếm</button>
+            <button type="submit" aria-label="Tìm kiếm" title="Tìm kiếm">
+                <svg th:replace="~{layout/icons :: icon('search')}"></svg>
+            </button>
         </form>
-        <a th:if="${siteAccount == null}" class="store-login" th:href="@{/login}">Đăng nhập</a>
-        <details th:if="${siteAccount != null}" class="store-account">
-            <summary class="store-account-toggle">
-                <span th:replace="~{layout/header :: accountAvatar}"></span>
-                <span class="store-username" th:text="${siteAccount.username}"></span>
-            </summary>
-            <nav class="store-account-menu" aria-label="Tài khoản">
-                <a th:if="${siteAccount.student}" th:href="@{/marketplace/favorites}">Yêu thích</a>
-                <a th:href="@{/marketplace/profile}">Hồ sơ của tôi</a>
-                <a th:href="@{/account/password}">Đổi mật khẩu</a>
-                <button type="button" data-logout th:data-url="@{/api/auth/logout}"
-                        th:data-redirect="@{/login}">Đăng xuất</button>
-                <p class="account-notice" role="status" hidden></p>
-            </nav>
-        </details>
-    </div>
-    <div class="store-header-menu">
-        <nav class="marketplace-actions" aria-label="Điều hướng chính">
-            <a class="secondary" th:href="@{/marketplace}">Tin đăng</a>
-            <th:block th:if="${siteAccount != null}">
-                <th:block th:if="${siteAccount.student}">
-                    <a class="secondary" th:href="@{/marketplace/my-listings}">Tin của tôi</a>
-                    <a class="secondary" th:href="@{/marketplace/cart}">Giỏ hàng</a>
-                    <a class="secondary" th:href="@{/marketplace/orders}">Giao dịch</a>
-                    <a class="secondary" th:href="@{/marketplace/messages}">Tin nhắn</a>
-                </th:block>
-                <a class="secondary" th:unless="${siteAccount.student}" th:href="@{/admin/manage}">Quản trị</a>
-                <a class="secondary" th:href="@{/marketplace/report}">Báo cáo</a>
-                <a class="secondary" th:href="@{/marketplace/support}">Hỗ trợ</a>
-                <a class="secondary" th:href="@{/marketplace/wallet}">Ví mô phỏng</a>
+        <div class="header-actions">
+            <th:block th:if="${siteAccount != null and siteAccount.student}">
+                <a class="header-tool" th:href="@{/marketplace/favorites}" aria-label="Yêu thích" title="Yêu thích">
+                    <svg th:replace="~{layout/icons :: icon('heart')}"></svg>
+                </a>
+                <a class="header-tool" th:href="@{/marketplace/cart}" aria-label="Giỏ hàng" title="Giỏ hàng">
+                    <svg th:replace="~{layout/icons :: icon('cart')}"></svg>
+                </a>
+                <a class="header-tool" th:href="@{/marketplace/messages}" aria-label="Tin nhắn" title="Tin nhắn">
+                    <svg th:replace="~{layout/icons :: icon('message')}"></svg>
+                </a>
+                <a class="store-cta header-post" th:href="@{/marketplace/my-listings(create=true)}">
+                    <svg th:replace="~{layout/icons :: icon('plus')}"></svg><span>Đăng tin</span>
+                </a>
+                <details th:replace="~{layout/notifications :: inbox}"></details>
             </th:block>
-            <a class="secondary" th:if="${siteAccount == null}" th:href="@{/register}">Đăng ký</a>
+            <a th:if="${siteAccount == null}" class="store-login" th:href="@{/login}">
+                <svg th:replace="~{layout/icons :: icon('user')}"></svg><span>Đăng nhập</span>
+            </a>
+            <a th:if="${siteAccount == null}" class="store-login store-register" th:href="@{/register}">Đăng ký</a>
+            <details th:if="${siteAccount != null}" class="store-account">
+                <summary class="store-account-toggle" th:aria-label="|Tài khoản ${siteAccount.username}|">
+                    <span th:replace="~{layout/header :: accountAvatar}"></span>
+                    <span class="store-username" th:text="${siteAccount.username}"></span>
+                </summary>
+                <nav class="store-account-menu" aria-label="Tài khoản">
+                    <a th:if="${siteAccount.student}" th:href="@{/marketplace/favorites}">Yêu thích</a>
+                    <a th:href="@{/marketplace/profile}">Hồ sơ của tôi</a>
+                    <a th:href="@{/account/password}">Đổi mật khẩu</a>
+                    <button type="button" data-logout th:data-url="@{/api/auth/logout}"
+                            th:data-redirect="@{/login}">Đăng xuất</button>
+                    <p class="account-notice" role="status" hidden></p>
+                </nav>
+            </details>
+
+            <button th:if="${siteAccount != null}" class="secondary nav-toggle" type="button" data-nav-toggle
+                    aria-label="Điều hướng" aria-expanded="false" aria-controls="site-navigation" hidden>
+                <svg th:replace="~{layout/icons :: icon('menu')}"></svg>
+            </button>
+        </div>
+    </div>
+    <div th:if="${siteAccount != null}" class="store-header-menu" id="site-navigation">
+        <nav class="marketplace-actions" aria-label="Điều hướng chính">
+            <th:block th:if="${siteAccount.student}">
+                <a class="secondary mobile-nav-link" th:href="@{/marketplace/my-listings(create=true)}">Đăng tin</a>
+                <a class="secondary" th:href="@{/marketplace/my-listings}">Tin của tôi</a>
+                <a class="secondary mobile-nav-link" th:href="@{/marketplace/cart}">Giỏ hàng</a>
+                <a class="secondary" th:href="@{/marketplace/orders}">Giao dịch</a>
+                <a class="secondary mobile-nav-link" th:href="@{/marketplace/messages}">Tin nhắn</a>
+            </th:block>
+            <a class="secondary" th:unless="${siteAccount.student}" th:href="@{/admin/manage}">Quản trị</a>
+            <a class="secondary" th:href="@{/marketplace/report}">Báo cáo</a>
+            <a class="secondary" th:href="@{/marketplace/support}">Hỗ trợ</a>
+            <a class="secondary" th:href="@{/marketplace/wallet}">Ví mô phỏng</a>
         </nav>
     </div>
     <script type="module" th:src="@{/js/site.js}"></script>

@@ -107,6 +107,24 @@ public class MessageRepository {
         }
     }
 
+    public void markReadThrough(Long conversationId, Long userId, Long messageId) throws SQLException {
+        String sql = """
+                UPDATE message m JOIN message seen
+                  ON seen.message_id = ? AND seen.conversation_id = m.conversation_id
+                SET m.read_at = CURRENT_TIMESTAMP
+                WHERE m.conversation_id = ? AND ? IN (m.buyer_id, m.seller_id)
+                  AND m.sender_id <> ? AND m.read_at IS NULL AND m.message_id <= seen.message_id
+                """;
+        try (Connection connection = DatabaseConnection.getConnection();
+             PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setLong(1, messageId);
+            statement.setLong(2, conversationId);
+            statement.setLong(3, userId);
+            statement.setLong(4, userId);
+            statement.executeUpdate();
+        }
+    }
+
     private Message mapMessage(ResultSet resultSet) throws SQLException {
         LocalDateTime readAt = resultSet.getObject("read_at", LocalDateTime.class);
         return new Message(

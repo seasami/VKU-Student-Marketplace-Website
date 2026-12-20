@@ -1,4 +1,5 @@
 import { request } from "./marketplace.js";
+import { badge, styleBadge } from "./ui.js";
 
 const api = "/api/marketplace/orders";
 const status = document.querySelector(".status");
@@ -52,11 +53,12 @@ if (list) {
             const meta = text("p", `${order.role === "BUYER" ? "Mua" : "Bán"} · ${order.counterparty} · ${money.format(order.amount)}`);
             meta.className = "listing-meta";
             body.append(heading, meta);
-            row.append(body, text("span", statuses[order.status] || order.status));
+            row.append(body, badge(statuses[order.status] || order.status, order.status));
             return row;
         });
         list.querySelector("[data-orders]").replaceChildren(...rows);
         notify(orders.length ? "" : "Bạn chưa có giao dịch nào.");
+        status.classList.toggle("empty-state", !orders.length);
     }).catch(report);
 }
 
@@ -140,7 +142,8 @@ if (detail) {
         const result = await request(path);
         const order = result.order;
         detail.querySelector("[data-order-title]").textContent = order.title;
-        detail.querySelector("[data-trade-status]").textContent = statuses[order.status] || order.status;
+        const orderState = styleBadge(detail.querySelector("[data-trade-status]"), order.status);
+        orderState.textContent = statuses[order.status] || order.status;
         const facts = detail.querySelector("[data-trade-facts]");
         const values = [
             [order.role === "BUYER" ? "Người bán" : "Người mua", order.counterparty],

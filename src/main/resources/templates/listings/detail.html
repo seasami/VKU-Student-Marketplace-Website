@@ -11,7 +11,7 @@
 </head>
 <body class="storefront">
     <header th:replace="~{layout/header :: siteHeader}"></header>
-    <main class="store-content" data-listing-detail>
+    <main id="main-content" tabindex="-1" class="store-content" data-listing-detail>
         <a class="back-to-list" href="/marketplace" data-back-to-list>← Quay lại danh sách tin</a>
         <p class="status" role="status" aria-live="polite">Đang tải tin đăng…</p>
         <article class="listing-detail store-detail" data-article hidden>

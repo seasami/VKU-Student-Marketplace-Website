@@ -1,11 +1,14 @@
+import { setButtonBusy } from "./ui.js";
+
 const status = document.querySelector(".status");
 const authForm = document.querySelector("[data-auth]");
 const profileForm = document.querySelector("[data-profile]");
 
-function showMessage(message, isError = false) {
+function showMessage(message, isError = false, isSuccess = false) {
     status.hidden = !message;
     status.textContent = message;
     status.classList.toggle("error", isError);
+    status.classList.toggle("is-success", isSuccess);
 }
 
 export async function request(path, method = "GET", payload) {
@@ -56,7 +59,7 @@ if (authForm) {
     }
     password?.addEventListener("input", validatePasswordLength);
     if (action === "login" && new URLSearchParams(location.search).has("registered")) {
-        showMessage("Đăng ký thành công. Bạn có thể đăng nhập.");
+        showMessage("Đăng ký thành công. Bạn có thể đăng nhập.", false, true);
     }
     if (sendCode) {
         const email = authForm.elements.namedItem("email");
@@ -78,13 +81,13 @@ if (authForm) {
                 return;
             }
             const address = email.value;
-            sendCode.disabled = true;
+            const finish = setButtonBusy(sendCode, "Đang gửi mã…");
             submit.disabled = true;
             showMessage("");
             try {
                 const result = await request("/api/auth/register/code", "POST", { email: address });
                 if (email.value === address) {
-                    showMessage(result.message);
+                    showMessage(result.message, false, true);
                     code.value = "";
                     code.focus();
                 }
@@ -93,7 +96,7 @@ if (authForm) {
                     showMessage(error.message, true);
                 }
             } finally {
-                sendCode.disabled = false;
+                finish();
                 submit.disabled = false;
             }
         });
@@ -106,7 +109,7 @@ if (authForm) {
                 return;
             }
         }
-        submit.disabled = true;
+        const finish = setButtonBusy(submit, action === "register" ? "Đang đăng ký…" : "Đang đăng nhập…");
         if (verificationRequired) {
             sendCode.disabled = true;
         }
@@ -121,7 +124,7 @@ if (authForm) {
         } catch (error) {
             showMessage(error.message, true);
         } finally {
-            submit.disabled = false;
+            finish();
             if (verificationRequired) {
                 sendCode.disabled = false;
             }

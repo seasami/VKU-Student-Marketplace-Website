@@ -1,4 +1,6 @@
+import { createCategoryPicker } from "./category-picker.js";
 import { request } from "./marketplace.js";
+import { badge, icon, setButtonBusy } from "./ui.js";
 
 const conditions = {
     NEW: "Mới", LIKE_NEW: "Như mới", GOOD: "Tốt",
@@ -15,6 +17,7 @@ function showStatus(message, isError = false) {
     status.hidden = !message;
     status.textContent = message;
     status.classList.toggle("error", isError);
+    status.classList.remove("empty-state", "is-success");
 }
 
 function handleError(error) {
@@ -48,6 +51,7 @@ function listingImage(image, title, loading = "lazy") {
     const photo = element("img");
     photo.alt = image.alt || title;
     photo.loading = loading;
+    photo.decoding = "async";
     photo.addEventListener("load", () => { placeholder.hidden = true; });
     photo.addEventListener("error", () => { photo.remove(); });
     figure.append(photo);
@@ -66,9 +70,10 @@ function listingCard(listing, params) {
     card.href = `/marketplace/${encodeURIComponent(listing.id)}${detailQuery}`;
     const body = element("div", "listing-card-body");
     body.append(
-        element("p", "listing-meta", `${listing.category} · ${conditions[listing.condition] || listing.condition}`),
+        element("p", "listing-meta", listing.category),
         element("h3", "listing-title", listing.title),
-        element("p", "listing-price", currency.format(listing.price))
+        element("p", "listing-price", currency.format(listing.price)),
+        badge(conditions[listing.condition] || listing.condition, listing.condition === "NEW" ? "ACTIVE" : "")
     );
     card.append(listingImage(listing.image, listing.title), body);
     return card;
@@ -79,23 +84,144 @@ if (filters) {
     const searchField = search.elements.namedItem("q");
     const results = document.querySelector("[data-listings]");
     const pagination = document.querySelector("[data-pagination]");
-    const categoryField = filters.elements.namedItem("category");
+    const categoryPicker = createCategoryPicker(filters.querySelector("[data-category-control]"));
     const previous = pagination.querySelector("[data-prev]");
     const next = pagination.querySelector("[data-next]");
     const pageNumber = pagination.querySelector("[data-page-number]");
+    const categorySection = document.querySelector("[data-category-section]");
+    const categoryLinks = categorySection?.querySelector("[data-category-links]");
+    const resultCount = document.querySelector("[data-result-count]");
+    const chips = document.querySelector("[data-filter-chips]");
+    const favoriteNotice = document.querySelector("[data-favorite-notice]");
+    const filterSlot = document.querySelector("[data-filter-slot]");
+    const drawer = document.querySelector("[data-filter-drawer]");
+    const openFilters = document.querySelector("[data-open-filters]");
+    const closeFilters = filters.querySelector("[data-close-filters]");
+    const wideFilters = matchMedia("(min-width: 54rem)");
+    const favoritesPath = "/api/marketplace/favorites";
     let requestNumber = 0;
+    let savedIds;
+    let favoriteLoad;
+    const pendingFavorites = new Set();
+    const favoriteControls = new Map();
 
-    function setCategories(categories, selected) {
-        categoryField.replaceChildren(new Option("Tất cả danh mục", ""));
-        const byId = new Map(categories.map(category => [category.id, category]));
-        const collator = new Intl.Collator("vi");
-        const options = categories.map(category => {
-            const parent = byId.get(category.parentId);
-            return new Option(parent ? `${parent.name} › ${category.name}` : category.name, category.id);
+    function updateFilterMode() {
+        const asDrawer = !!categorySection || !wideFilters.matches;
+        if (!asDrawer && drawer.open) drawer.close();
+        filterSlot.toggleAttribute("data-drawer-mode", asDrawer);
+        openFilters.hidden = !asDrawer;
+    }
+
+    openFilters.addEventListener("click", () => {
+        drawer.append(filters);
+        closeFilters.hidden = false;
+        drawer.showModal();
+        closeFilters.focus();
+    });
+    closeFilters.addEventListener("click", () => drawer.close());
+    drawer.addEventListener("close", () => {
+        categoryPicker.close();
+        filterSlot.append(filters);
+        closeFilters.hidden = true;
+        if (!openFilters.hidden) openFilters.focus();
+        else filters.querySelector("select").focus();
+    });
+    if (typeof drawer.showModal === "function") {
+        wideFilters.addEventListener("change", updateFilterMode);
+        updateFilterMode();
+    }
+    function categoryIcon(name) {
+        const normalized = name.toLocaleLowerCase("vi-VN");
+        const groups = [
+            [/sách|giáo trình|học tập|tài liệu/, "book"],
+            [/điện tử|máy tính|điện thoại|công nghệ/, "device"],
+            [/gia dụng|đồ dùng|nội thất/, "lamp"],
+            [/xe|di chuyển|phương tiện/, "bike"],
+            [/thời trang|túi|phụ kiện/, "bag"],
+            [/thể thao|giải trí/, "tag"]
+        ];
+        return groups.find(([pattern]) => pattern.test(normalized))?.[1] || "package";
+    }
+
+    function renderCategoryLinks(categories) {
+        if (!categoryLinks) return;
+        const roots = categories.filter(category => category.parentId == null);
+        categoryLinks.replaceChildren(...roots.map(category => {
+            const link = element("a", "category-link");
+            link.href = listUrl(new URLSearchParams({ category: category.id }));
+            link.append(icon(categoryIcon(category.name)), element("span", null, category.name));
+            return link;
+        }));
+        categorySection.hidden = !roots.length;
+    }
+
+    function renderChips(params) {
+        const labels = {
+            q: value => `Từ khóa: ${value}`,
+            category: value => categoryPicker.nameFor(value) || value,
+            condition: value => `Tình trạng: ${conditions[value] || value}`,
+            minPrice: value => `Từ ${currency.format(value)}`,
+            maxPrice: value => `Đến ${currency.format(value)}`
+        };
+        const active = [];
+        for (const [key, labelFor] of Object.entries(labels)) {
+            const value = params.get(key);
+            if (!value) continue;
+            const target = new URLSearchParams(params);
+            target.delete(key);
+            target.delete("page");
+            const label = labelFor(value);
+            const chip = element("a", "filter-chip");
+            chip.href = listUrl(target);
+            chip.setAttribute("aria-label", `Bỏ bộ lọc ${key === "category" ? "danh mục " : ""}${label}`);
+            chip.append(element("span", "filter-chip-label", label), icon("close"));
+            active.push(chip);
+        }
+        chips.replaceChildren(...active);
+        chips.hidden = !active.length;
+    }
+
+    function createTile(listing, params) {
+        const card = listingCard(listing, params);
+        if (!savedIds) return card;
+
+        const tile = element("article", "product-tile");
+        const favorite = element("button", "secondary product-favorite");
+        favorite.type = "button";
+        favorite.append(icon("heart"));
+
+        function syncFavorite() {
+            const saved = savedIds.has(listing.id);
+            const label = `${saved ? "Bỏ yêu thích" : "Lưu yêu thích"}: ${listing.title}`;
+            favorite.setAttribute("aria-label", label);
+            favorite.setAttribute("aria-pressed", String(saved));
+            favorite.title = label;
+            favorite.disabled = pendingFavorites.has(listing.id);
+        }
+
+        favorite.addEventListener("click", async () => {
+            if (pendingFavorites.has(listing.id)) return;
+            const saved = savedIds.has(listing.id);
+            pendingFavorites.add(listing.id);
+            syncFavorite();
+            try {
+                await request(`${favoritesPath}/${encodeURIComponent(listing.id)}`, saved ? "DELETE" : "PUT");
+                if (saved) savedIds.delete(listing.id);
+                else savedIds.add(listing.id);
+                favoriteNotice.textContent = `${saved ? "Đã bỏ yêu thích" : "Đã lưu yêu thích"}: ${listing.title}`;
+            } catch (error) {
+                showStatus(error.message, true);
+            } finally {
+                pendingFavorites.delete(listing.id);
+                syncFavorite();
+                const current = favoriteControls.get(listing.id);
+                if (current !== syncFavorite) current?.();
+            }
         });
-        options.sort((left, right) => collator.compare(left.text, right.text));
-        categoryField.append(...options);
-        categoryField.value = selected || "";
+        favoriteControls.set(listing.id, syncFavorite);
+        syncFavorite();
+        tile.append(card, favorite);
+        return tile;
     }
 
     function setPageLink(anchor, params, page, shown) {
@@ -115,25 +241,46 @@ if (filters) {
         for (const field of filters.querySelectorAll("input, select")) {
             field.value = params.get(field.name) || "";
         }
+        favoriteControls.clear();
         results.replaceChildren();
+        results.setAttribute("aria-busy", "true");
+        resultCount.hidden = chips.hidden = true;
         pagination.hidden = true;
         showStatus("Đang tải tin đăng…");
         try {
             const response = await request(`/api/marketplace/listings?${params}`);
             if (currentRequest !== requestNumber) return;
-            setCategories(response.categories, params.get("category"));
-            results.replaceChildren(...response.listings.map(listing => listingCard(listing, params)));
+            categoryPicker.setCategories(response.categories, params.get("category"));
+            renderCategoryLinks(response.categories);
+            renderChips(params);
+            if (results.dataset.allowFavorites === "true" && !savedIds) {
+                favoriteLoad ??= request(favoritesPath).then(items => new Set(items.map(item => item.id)))
+                    .catch(() => null);
+                savedIds = await favoriteLoad;
+                if (currentRequest !== requestNumber) return;
+                if (!savedIds) favoriteLoad = undefined;
+            }
+            results.replaceChildren(...response.listings.map(listing => createTile(listing, params)));
+            resultCount.textContent = `${response.listings.length} tin trên trang này`;
+            resultCount.hidden = false;
             pageNumber.textContent = `Trang ${response.page}`;
             setPageLink(previous, params, response.page - 1, response.page > 1);
             setPageLink(next, params, response.page + 1, response.hasNext);
             pagination.hidden = response.page === 1 && !response.hasNext;
             showStatus(response.listings.length ? "" : "Không có tin đăng phù hợp với bộ lọc.");
+            status.classList.toggle("empty-state", !response.listings.length);
+            if (response.listings.length && results.dataset.allowFavorites === "true" && !savedIds) {
+                showStatus("Chưa tải được trạng thái yêu thích. Tải lại trang để thử lại.", true);
+            }
         } catch (error) {
             if (currentRequest === requestNumber) handleError(error);
+        } finally {
+            if (currentRequest === requestNumber) results.removeAttribute("aria-busy");
         }
     }
 
     function applyFilters() {
+        if (drawer.open) drawer.close();
         const params = new URLSearchParams();
         for (const [name, value] of new FormData(filters)) {
             if (value.trim()) params.set(name, value.trim());
@@ -217,7 +364,7 @@ if (detail) {
 
     function renderFavorite(saved) {
         favoriteButton.setAttribute("aria-pressed", String(saved));
-        favoriteButton.textContent = saved ? "Bỏ yêu thích" : "Lưu vào yêu thích";
+        favoriteButton.replaceChildren(icon("heart"), saved ? "Bỏ yêu thích" : "Lưu vào yêu thích");
     }
 
     favoriteButton?.addEventListener("click", async () => {
@@ -238,7 +385,7 @@ if (detail) {
         event.preventDefault();
         const submit = purchase.querySelector("button[type=submit]");
         const fields = new FormData(purchase);
-        submit.disabled = true;
+        const finish = setButtonBusy(submit, "Đang gửi yêu cầu…");
         try {
             const order = await request("/api/marketplace/orders", "POST", {
                 productId: id, quantity: Number(fields.get("quantity")), paymentMethod: fields.get("paymentMethod")
@@ -248,7 +395,7 @@ if (detail) {
             if (error.status === 401) location.assign(loginUrl);
             else handleError(error);
         } finally {
-            submit.disabled = false;
+            finish();
         }
     });
 
@@ -272,6 +419,7 @@ if (detail) {
         try {
             await request(`/api/marketplace/cart/${encodeURIComponent(id)}`, "PUT", { quantity: quantity.valueAsNumber });
             showStatus("Đã lưu tin vào giỏ hàng.");
+            status.classList.add("is-success");
         } catch (error) {
             if (error.status === 401) location.assign(loginUrl);
             else showStatus(error.message, true);
@@ -301,6 +449,7 @@ if (detail) {
             renderGallery(gallery, listing.title);
             const facts = detail.querySelector("[data-facts]");
             addFact(facts, "Tình trạng", conditions[listing.condition] || listing.condition);
+            facts.lastElementChild.replaceChildren(badge(conditions[listing.condition] || listing.condition));
             addFact(facts, "Người bán", response.seller);
             addFact(facts, "Còn lại", response.stock);
             addFact(facts, "Đăng ngày", readableDate(response.postedOn));

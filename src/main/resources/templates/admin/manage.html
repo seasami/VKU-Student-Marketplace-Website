@@ -12,59 +12,69 @@
 </head>
 <body class="storefront">
     <header th:replace="~{layout/header :: siteHeader}"></header>
-    <main class="catalog-layout" data-admin-panel>
-        <h1>Quản trị</h1>
-        <nav class="marketplace-actions moderation-tabs" aria-label="Mục quản trị">
-            <a class="secondary" href="#reports" data-tab="reports">Báo cáo</a>
-            <a class="secondary" href="#categories" data-tab="categories">Danh mục</a>
-            <a class="secondary" href="#accounts" data-tab="accounts">Tài khoản</a>
-            <a class="secondary" href="#listings" data-tab="listings">Tin đăng</a>
-        </nav>
-        <div class="card moderation-toolbar">
-            <label>Tìm trong mục này <input type="search" data-admin-search placeholder="Nhập mã, tên hoặc nội dung"></label>
-            <label data-report-filter>Trạng thái báo cáo
-                <select data-report-status>
-                    <option value="">Tất cả</option>
-                    <option value="PENDING">Chờ xử lý</option>
-                    <option value="IN_PROGRESS">Đang xử lý</option>
-                    <option value="RESOLVED">Đã xử lý</option>
-                    <option value="DISMISSED">Bác bỏ</option>
-                </select>
-            </label>
-            <button type="button" data-new-item hidden>Thêm mới</button>
+    <main id="main-content" tabindex="-1" class="catalog-layout admin-layout" data-admin-panel>
+        <aside class="admin-sidebar">
+            <nav class="marketplace-actions moderation-tabs" aria-label="Mục quản trị">
+                <a class="secondary" href="#reports" data-tab="reports"><svg th:replace="~{layout/icons :: icon('flag')}"></svg>Báo cáo</a>
+                <a class="secondary" href="#categories" data-tab="categories"><svg th:replace="~{layout/icons :: icon('grid')}"></svg>Danh mục</a>
+                <a class="secondary" href="#accounts" data-tab="accounts"><svg th:replace="~{layout/icons :: icon('user')}"></svg>Tài khoản</a>
+                <a class="secondary" href="#listings" data-tab="listings"><svg th:replace="~{layout/icons :: icon('tag')}"></svg>Tin đăng</a>
+            <a class="secondary" th:href="@{/marketplace/support}">Hỗ trợ</a>
+            <a class="secondary" th:href="@{/marketplace/wallet}">Ví mô phỏng</a>
+            <a class="secondary" th:href="@{/admin-profile}">Hồ sơ quản trị viên</a>
+            </nav>
+        </aside>
+        <div class="admin-workspace">
+            <header class="admin-topbar">
+                <h1>Quản trị</h1>
+                <p id="admin-section-title" data-admin-section></p>
+            </header>
+            <div class="card moderation-toolbar">
+                <label>Tìm trong mục này <input type="search" data-admin-search placeholder="Nhập mã, tên hoặc nội dung"></label>
+                <label data-report-filter>Trạng thái báo cáo
+                    <select data-report-status>
+                        <option value="">Tất cả</option>
+                        <option value="PENDING">Chờ xử lý</option>
+                        <option value="IN_PROGRESS">Đang xử lý</option>
+                        <option value="RESOLVED">Đã xử lý</option>
+                        <option value="DISMISSED">Bác bỏ</option>
+                    </select>
+                </label>
+                <button type="button" data-new-item hidden>Thêm mới</button>
+            </div>
+            <p class="status" role="status" aria-live="polite">Đang tải dữ liệu…</p>
+            <section class="card moderation-editor" data-category-editor hidden>
+                <h2 data-category-title>Thêm danh mục</h2>
+                <form class="moderation-form" data-category-form>
+                    <label>Tên danh mục <input name="name" maxlength="100" required></label>
+                    <label>Danh mục cha <select name="parentId"><option value="">Danh mục gốc</option></select></label>
+                    <label>Trạng thái
+                        <select name="status"><option value="ACTIVE">Hoạt động</option><option value="INACTIVE">Ngừng hoạt động</option></select>
+                    </label>
+                    <label>Mô tả <textarea name="description" maxlength="500" rows="3"></textarea></label>
+                    <div class="marketplace-actions">
+                        <button type="submit">Lưu danh mục</button>
+                        <button class="secondary" type="button" data-close-editor>Đóng</button>
+                    </div>
+                </form>
+            </section>
+            <section class="card moderation-editor" data-account-editor hidden>
+                <h2>Thêm tài khoản</h2>
+                <form class="moderation-form" method="post" data-account-form>
+                    <label>Tên người dùng <input name="username" maxlength="100" required></label>
+                    <label>Email <input name="email" type="email" maxlength="254" required></label>
+                    <div th:replace="~{layout/fields :: password('password', 'Mật khẩu', 'new-password', 8)}"></div>
+                    <label>Vai trò
+                        <select name="role"><option value="STUDENT">Sinh viên</option><option value="ADMIN">Quản trị viên</option></select>
+                    </label>
+                    <div class="marketplace-actions">
+                        <button type="submit">Tạo tài khoản</button>
+                        <button class="secondary" type="button" data-close-editor>Đóng</button>
+                    </div>
+                </form>
+            </section>
+            <div class="manage-list" data-admin-results></div>
         </div>
-        <p class="status" role="status" aria-live="polite">Đang tải dữ liệu…</p>
-        <section class="card moderation-editor" data-category-editor hidden>
-            <h2 data-category-title>Thêm danh mục</h2>
-            <form class="moderation-form" data-category-form>
-                <label>Tên danh mục <input name="name" maxlength="100" required></label>
-                <label>Danh mục cha <select name="parentId"><option value="">Danh mục gốc</option></select></label>
-                <label>Trạng thái
-                    <select name="status"><option value="ACTIVE">Hoạt động</option><option value="INACTIVE">Ngừng hoạt động</option></select>
-                </label>
-                <label>Mô tả <textarea name="description" maxlength="500" rows="3"></textarea></label>
-                <div class="marketplace-actions">
-                    <button type="submit">Lưu danh mục</button>
-                    <button class="secondary" type="button" data-close-editor>Đóng</button>
-                </div>
-            </form>
-        </section>
-        <section class="card moderation-editor" data-account-editor hidden>
-            <h2>Thêm tài khoản</h2>
-            <form class="moderation-form" method="post" data-account-form>
-                <label>Tên người dùng <input name="username" maxlength="100" required></label>
-                <label>Email <input name="email" type="email" maxlength="254" required></label>
-                <div th:replace="~{layout/fields :: password('password', 'Mật khẩu', 'new-password', 8)}"></div>
-                <label>Vai trò
-                    <select name="role"><option value="STUDENT">Sinh viên</option><option value="ADMIN">Quản trị viên</option></select>
-                </label>
-                <div class="marketplace-actions">
-                    <button type="submit">Tạo tài khoản</button>
-                    <button class="secondary" type="button" data-close-editor>Đóng</button>
-                </div>
-            </form>
-        </section>
-        <div class="manage-list" data-admin-results></div>
     </main>
     <footer th:replace="~{layout/footer :: siteFooter}"></footer>
 </body>

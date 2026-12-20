@@ -13,10 +13,12 @@ import com.studentmarketplace.models.MarketOrder;
 import com.studentmarketplace.utilities.JdbcUtil;
 
 public class ConversationRepository {
-    public record ConversationSummary(Conversation conversation, String title, String counterparty) {}
+    public record ConversationSummary(Conversation conversation, String title, String counterparty, long unreadCount) {}
 
     private static final String CONVERSATION_SUMMARIES = """
-            SELECT c.*, p.title, other.username AS counterparty
+            SELECT c.*, p.title, other.username AS counterparty,
+                   (SELECT COUNT(*) FROM message m WHERE m.conversation_id = c.conversation_id
+                         AND m.sender_id <> ? AND m.read_at IS NULL) AS unread_count
             FROM conversation c
             JOIN product p ON p.product_id = c.product_id
             JOIN user other ON other.user_id = CASE WHEN c.buyer_id = ? THEN c.seller_id ELSE c.buyer_id END
@@ -94,7 +96,7 @@ public class ConversationRepository {
         try (Connection connection = DatabaseConnection.getConnection();
              PreparedStatement statement = connection.prepareStatement(CONVERSATION_SUMMARIES + " AND c.conversation_id = ?")) {
             bindParticipant(statement, actor);
-            statement.setLong(4, id);
+            statement.setLong(5, id);
             try (ResultSet row = statement.executeQuery()) {
                 return row.next() ? Optional.of(mapSummary(row)) : Optional.empty();
             }
@@ -105,10 +107,12 @@ public class ConversationRepository {
         statement.setLong(1, actor);
         statement.setLong(2, actor);
         statement.setLong(3, actor);
+        statement.setLong(4, actor);
     }
 
     private ConversationSummary mapSummary(ResultSet row) throws SQLException {
-        return new ConversationSummary(mapConversation(row), row.getString("title"), row.getString("counterparty"));
+        return new ConversationSummary(mapConversation(row), row.getString("title"), row.getString("counterparty"),
+                row.getLong("unread_count"));
     }
     public Optional<Conversation> findById(Long id) throws SQLException {
         String sql = "SELECT * FROM conversation WHERE conversation_id = ?";

@@ -1,4 +1,5 @@
 import { request } from "./marketplace.js";
+import { badge } from "./ui.js";
 
 const reportForm = document.querySelector("[data-report-form]");
 const adminPanel = document.querySelector("[data-admin-panel]");
@@ -37,10 +38,15 @@ function button(label, onClick) {
     return element;
 }
 
-function card(title, ...lines) {
-    const row = node("article", null, "card moderation-row");
-    row.append(node("h2", title), ...lines.map(line => node("p", line)));
-    return row;
+function tableRow(title, label, code, ...lines) {
+    const row = node("tr");
+    const details = node("td", null, "admin-row-details");
+    details.append(node("h2", title), ...lines.map(line => node("p", line)));
+    const state = node("td");
+    state.append(badge(label || code, code));
+    const actions = node("td");
+    row.append(details, state, actions);
+    return { row, details, actions };
 }
 
 if (reportForm) {
@@ -138,13 +144,13 @@ if (adminPanel) {
 
     function reportRow(report) {
         const path = `/api/admin/reports/${report.id}`;
-        const row = card(`Báo cáo #${report.id} · ${statuses[report.status]}`,
+        const { row, details, actions: actionsCell } = tableRow(`Báo cáo #${report.id}`, statuses[report.status], report.status,
             `${targetTypes[report.type]} #${report.targetId}${report.target ? ` · ${report.target}` : ""}`,
             `Người gửi: ${report.reporter} · ${dateTime(report.createdAt)}`, `Lý do: ${report.reason}`);
-        if (report.details) row.append(node("p", report.details, "case-detail"));
-        if (report.handler) row.append(node("p", `Người xử lý: ${report.handler}`));
-        if (report.handledAt) row.append(node("p", `Thời điểm xử lý: ${dateTime(report.handledAt)}`));
-        if (report.resolutionNote) row.append(node("p", `Kết quả: ${report.resolutionNote}`, "case-detail"));
+        if (report.details) details.append(node("p", report.details, "case-detail"));
+        if (report.handler) details.append(node("p", `Người xử lý: ${report.handler}`));
+        if (report.handledAt) details.append(node("p", `Thời điểm xử lý: ${dateTime(report.handledAt)}`));
+        if (report.resolutionNote) details.append(node("p", `Kết quả: ${report.resolutionNote}`, "case-detail"));
         if (report.status === "PENDING" || report.status === "IN_PROGRESS") {
             const form = node("form", null, "report-resolution");
             const outcome = node("label", "Trạng thái xử lý");
@@ -169,30 +175,31 @@ if (adminPanel) {
                 event.preventDefault();
                 change(path, "PUT", { status: select.value, note: note.value }, "Đã lưu kết quả xử lý báo cáo.");
             });
-            row.append(form);
+            actionsCell.append(form);
         }
         return row;
     }
 
     function categoryRow(category) {
         const parent = rows.find(item => item.id === category.parentId);
-        const row = card(category.name, `#${category.id} · ${statuses[category.status]} · ${parent?.name ?? "Danh mục gốc"}`);
-        if (category.description) row.append(node("p", category.description));
+        const { row, details, actions: actionsCell } = tableRow(category.name, statuses[category.status], category.status,
+            `#${category.id} · ${parent?.name ?? "Danh mục gốc"}`);
+        if (category.description) details.append(node("p", category.description));
         const actions = node("div", null, "marketplace-actions");
         actions.append(button("Sửa", () => openCategory(category)), button("Xóa", () => {
             if (confirm(`Xóa danh mục ${category.name}?`)) {
                 change(`/api/admin/categories/${category.id}`, "DELETE", undefined, "Đã xóa danh mục.", closeEditors);
             }
         }));
-        row.append(actions);
+        actionsCell.append(actions);
         return row;
     }
 
     function accountRow(account) {
-        const row = card(account.username, `#${account.id} · ${account.email}`,
-            `${roles[account.role]} · ${statuses[account.status]}`);
+        const { row, actions: actionsCell } = tableRow(account.username, statuses[account.status], account.status,
+            `#${account.id} · ${account.email}`, roles[account.role]);
         if (account.current) {
-            row.append(node("p", "Tài khoản đang dùng"));
+            actionsCell.append(node("p", "Tài khoản đang dùng"));
             return row;
         }
         const actions = node("div", null, "marketplace-actions");
@@ -210,14 +217,15 @@ if (adminPanel) {
                 }
             }));
         }
-        row.append(actions);
+        actionsCell.append(actions);
         return row;
     }
 
     function listingRow(listing) {
         const statusLabel = listing.status === "ACTIVE" ? "Đang hiển thị" : statuses[listing.status];
-        const row = card(listing.title, `#${listing.id} · ${listing.seller} · ${listing.category}`,
-            `${statusLabel} · ${money.format(listing.price)} · Tồn kho: ${listing.stock}`);
+        const { row, actions: actionsCell } = tableRow(listing.title, statusLabel, listing.status,
+            `#${listing.id} · ${listing.seller} · ${listing.category}`,
+            `${money.format(listing.price)} · Tồn kho: ${listing.stock}`);
         const actions = node("div", null, "marketplace-actions");
         const setStatus = code => change(`/api/admin/listings/${listing.id}/status`, "PUT",
             { status: code }, "Đã lưu trạng thái tin đăng.");
@@ -228,7 +236,7 @@ if (adminPanel) {
                 if (confirm(`Gỡ tin ${listing.title}?`)) setStatus("REMOVED");
             }));
         }
-        if (actions.childElementCount) row.append(actions);
+        if (actions.childElementCount) actionsCell.append(actions);
         return row;
     }
 
@@ -239,8 +247,25 @@ if (adminPanel) {
         const query = search.value.trim().toLocaleLowerCase("vi-VN");
         const matches = rows.filter(row => Object.values(row).some(value => value != null
             && String(statuses[value] ?? targetTypes[value] ?? roles[value] ?? value).toLocaleLowerCase("vi-VN").includes(query)));
-        results.replaceChildren(...(matches.length ? matches.map(renderers[activeTab])
-            : [node("p", query ? "Không có kết quả phù hợp." : "Chưa có dữ liệu trong mục này.")]));
+        if (!matches.length) {
+            results.replaceChildren(node("p", query ? "Không có kết quả phù hợp." : "Chưa có dữ liệu trong mục này.", "empty-state"));
+            return;
+        }
+        const region = node("div", null, "admin-table-wrap");
+        region.tabIndex = 0;
+        region.setAttribute("role", "region");
+        region.setAttribute("aria-labelledby", "admin-section-title");
+        const table = node("table", null, "admin-table");
+        table.setAttribute("aria-labelledby", "admin-section-title");
+        const headings = table.createTHead().insertRow();
+        for (const label of ["Thông tin", "Trạng thái", "Thao tác"]) {
+            const heading = node("th", label);
+            heading.scope = "col";
+            headings.append(heading);
+        }
+        table.createTBody().append(...matches.map(renderers[activeTab]));
+        region.append(table);
+        results.replaceChildren(region);
     }
 
     async function load(message = "") {
@@ -271,8 +296,10 @@ if (adminPanel) {
         const hash = location.hash.slice(1);
         activeTab = tabs.some(tab => tab.dataset.tab === hash) ? hash : "reports";
         for (const tab of tabs) {
-            if (tab.dataset.tab === activeTab) tab.setAttribute("aria-current", "page");
-            else tab.removeAttribute("aria-current");
+            if (tab.dataset.tab === activeTab) {
+                tab.setAttribute("aria-current", "page");
+                adminPanel.querySelector("[data-admin-section]").textContent = tab.textContent.trim();
+            } else tab.removeAttribute("aria-current");
         }
         closeEditors();
         search.value = "";

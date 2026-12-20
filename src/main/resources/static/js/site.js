@@ -1,9 +1,32 @@
 import { request } from "./marketplace.js";
+import { setButtonBusy } from "./ui.js";
 
 function showNotice(output, message, isError = false) {
     output.textContent = message;
     output.hidden = !message;
     output.classList.toggle("error", isError);
+    output.classList.toggle("is-success", !!message && !isError);
+}
+
+
+const navToggle = document.querySelector("[data-nav-toggle]");
+const siteNavigation = document.getElementById("site-navigation");
+if (navToggle && siteNavigation) {
+    const wideLayout = matchMedia("(min-width: 54rem)");
+    function setNavigation(open) {
+        siteNavigation.hidden = !wideLayout.matches && !open;
+        navToggle.hidden = wideLayout.matches;
+        navToggle.setAttribute("aria-expanded", String(open));
+    }
+    navToggle.addEventListener("click", () => setNavigation(siteNavigation.hidden));
+    document.querySelector(".store-header").addEventListener("keydown", event => {
+        if (event.key !== "Escape" || navToggle.hidden || siteNavigation.hidden) return;
+        if (event.target !== navToggle && !siteNavigation.contains(event.target)) return;
+        setNavigation(false);
+        navToggle.focus();
+    });
+    wideLayout.addEventListener("change", () => setNavigation(false));
+    setNavigation(false);
 }
 
 const account = document.querySelector(".store-account");
@@ -76,7 +99,7 @@ if (passwordForm) {
         event.preventDefault();
         validateNewPassword();
         if (!passwordForm.reportValidity()) return;
-        submit.disabled = true;
+        const finish = setButtonBusy(submit, "Đang đổi mật khẩu…");
         showNotice(output, "");
         try {
             await request(passwordForm.action, "PUT", Object.fromEntries(new FormData(passwordForm)));
@@ -85,7 +108,7 @@ if (passwordForm) {
         } catch (error) {
             showNotice(output, error.message, true);
         } finally {
-            submit.disabled = false;
+            finish();
         }
     });
 }

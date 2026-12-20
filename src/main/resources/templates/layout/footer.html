@@ -1,12 +1,15 @@
 <footer class="store-footer" xmlns:th="http://www.thymeleaf.org" th:fragment="siteFooter">
-    <a class="footer-to-top" href="#site-top">Về đầu trang <span aria-hidden="true">↑</span></a>
     <div class="store-footer-main">
-        <a class="footer-brand" th:href="@{/marketplace}">VKU Student Marketplace</a>
-        <nav aria-label="Liên kết cuối trang">
-            <a th:href="@{/marketplace}">Tin đăng</a>
-            <a th:if="${siteAccount == null}" th:href="@{/register}">Đăng ký</a>
-            <a th:if="${siteAccount != null}" th:href="@{/marketplace/support}">Hỗ trợ</a>
-            <a th:if="${siteAccount != null}" th:href="@{/marketplace/report}">Báo cáo</a>
+        <nav th:if="${siteAccount != null}" aria-label="Liên kết cuối trang">
+            <a th:href="@{/marketplace/support}">Hỗ trợ</a>
+            <a th:href="@{/marketplace/report}">Báo cáo</a>
         </nav>
+        <div class="footer-identity">
+            <a class="footer-brand" th:href="@{/marketplace}">
+                <img th:src="@{/images/logo.png}" alt="" width="120" height="61" loading="lazy">
+                <span>VKU Student Marketplace</span>
+            </a>
+            <p>Chợ mua bán dành cho sinh viên VKU.</p>
+        </div>
     </div>
 </footer>

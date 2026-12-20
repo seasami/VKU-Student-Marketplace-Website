@@ -280,6 +280,15 @@ CREATE TABLE order_status_history (
   KEY idx_order_status_history_time (order_id,created_at)
 ) ENGINE=InnoDB;
 
+CREATE TABLE order_notification_read (
+  history_id BIGINT UNSIGNED NOT NULL,
+  user_id BIGINT UNSIGNED NOT NULL,
+  read_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (history_id,user_id),
+  CONSTRAINT fk_order_notification_history FOREIGN KEY (history_id) REFERENCES order_status_history(history_id) ON DELETE CASCADE,
+  CONSTRAINT fk_order_notification_reader FOREIGN KEY (user_id) REFERENCES user(user_id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
 CREATE TABLE platform_fee_rule (
   fee_rule_id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   fee_rate DECIMAL(7,6) NOT NULL,

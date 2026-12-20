@@ -1,4 +1,5 @@
 import { request } from "./marketplace.js";
+import { icon, setButtonBusy } from "./ui.js";
 
 const api = "/api/marketplace/conversations";
 const id = new URLSearchParams(location.search).get("conversation");
@@ -7,9 +8,12 @@ const list = document.querySelector("[data-conversation-list]");
 const thread = document.querySelector("[data-conversation]");
 const chat = thread.querySelector("[data-messages]");
 const form = thread.querySelector("[data-message-form]");
+const body = form.elements.namedItem("body");
+const submit = form.querySelector('button[type="submit"]');
 const status = document.querySelector(".status");
 let threadList = "";
 let lastMessage;
+let lastReadThrough;
 let pendingRefresh;
 
 function element(tag, text, className) {
@@ -44,9 +48,15 @@ async function loadList() {
         const link = element("a", `${conversation.counterparty} · ${conversation.title}`);
         link.href = "/marketplace/messages?" + new URLSearchParams({ conversation: conversation.id });
         if (conversation.id === id) link.setAttribute("aria-current", "page");
+        if (conversation.unreadCount > 0) {
+            const count = element("span", String(conversation.unreadCount), "conversation-unread");
+            count.setAttribute("aria-label", `${conversation.unreadCount} tin chưa đọc`);
+            link.append(count);
+        }
         return link;
     });
-    list.replaceChildren(...(links.length ? links : [element("p", "Bạn chưa có cuộc trò chuyện nào.")]));
+    list.replaceChildren(...(links.length ? links : [element("p", "Bạn chưa có cuộc trò chuyện nào.", "empty-state")]));
+    document.querySelector("[data-conversation-placeholder]").hidden = id !== null || !links.length;
 }
 
 async function loadThread() {
@@ -67,8 +77,12 @@ async function loadThread() {
             bubble.append(element("span", `${item.mine ? "Bạn" : conversation.counterparty} · ${dateTime(item.sentAt)}`, "hint"),
                 element("p", item.body));
             if (!item.mine) {
-                const link = element("a", "Báo cáo tin nhắn");
+                bubble.classList.add("message-reportable");
+                const link = element("a", "", "secondary message-report-action");
                 link.href = "/marketplace/report?" + new URLSearchParams({ type: "MESSAGE", messageId: item.id });
+                link.setAttribute("aria-label", "Báo cáo tin nhắn");
+                link.title = "Báo cáo tin nhắn";
+                link.append(icon("flag"));
                 bubble.append(link);
             }
             chat.append(bubble);
@@ -78,27 +92,42 @@ async function loadThread() {
         if (scrollToEnd) chat.scrollTop = chat.scrollHeight;
         lastMessage = newest;
     }
+
+    const atEnd = chat.scrollHeight - chat.scrollTop - chat.clientHeight < 24;
+    if (newest && newest !== lastReadThrough && conversation.unreadCount > 0 && !document.hidden && atEnd) {
+        await request(`${path}/read`, "PUT", { throughMessageId: newest });
+        lastReadThrough = newest;
+        document.dispatchEvent(new Event("marketplace-notifications-changed"));
+    }
 }
 
 function refresh() {
     if (!pendingRefresh) {
-        pendingRefresh = Promise.allSettled(id === null ? [loadList()] : [loadList(), loadThread()])
+        const updateThread = id === null ? Promise.resolve() : loadThread();
+        const updateList = updateThread.then(loadList, loadList);
+        pendingRefresh = Promise.allSettled([updateThread, updateList])
             .then(results => {
                 const failed = results.find(result => result.status === "rejected");
                 if (failed) showError(failed.reason);
+                else status.hidden = true;
             })
             .finally(() => { pendingRefresh = null; });
     }
     return pendingRefresh;
 }
 
+body.addEventListener("keydown", event => {
+    if (event.key !== "Enter" || event.isComposing || event.shiftKey ||
+            event.ctrlKey || event.altKey || event.metaKey) return;
+    event.preventDefault();
+    if (!submit.disabled) form.requestSubmit(submit);
+});
+
 form.addEventListener("submit", async event => {
     event.preventDefault();
-    const body = form.elements.namedItem("body");
     const value = body.value;
-    const submit = form.querySelector("button");
     if (submit.disabled) return;
-    submit.disabled = true;
+    const finish = setButtonBusy(submit, "Đang gửi…");
     status.hidden = true;
     try {
         await request(`${path}/messages`, "POST", { body: value });
@@ -108,9 +137,11 @@ form.addEventListener("submit", async event => {
     } catch (error) {
         showError(error);
     } finally {
-        submit.disabled = false;
+        finish();
     }
 });
 
 refresh();
 setInterval(() => { if (!document.hidden) refresh(); }, 5000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });
+document.addEventListener("marketplace-notifications-read", refresh);

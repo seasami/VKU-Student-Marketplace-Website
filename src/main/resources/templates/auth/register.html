@@ -10,7 +10,7 @@
 </head>
 <body class="storefront">
     <header th:replace="~{layout/header :: siteHeader}"></header>
-    <main class="auth-layout">
+    <main id="main-content" tabindex="-1" class="auth-layout">
         <section class="auth-panel" aria-labelledby="register-title">
             <h1 id="register-title">Đăng ký tài khoản</h1>
             <p class="intro-copy">Sau khi đăng nhập, hãy hoàn thiện hồ sơ để sử dụng đầy đủ các tính năng.</p>
@@ -34,6 +34,10 @@
             </form>
             <p class="footnote">Đã có tài khoản? <a href="/login">Đăng nhập</a></p>
         </section>
+        <figure class="auth-visual">
+            <img th:src="@{/images/demo-listings/ba-lo-xanh.jpg}" alt="" loading="lazy" decoding="async">
+            <figcaption>Mua bán cùng cộng đồng VKU</figcaption>
+        </figure>
     </main>
     <footer th:replace="~{layout/footer :: siteFooter}"></footer>
 </body>

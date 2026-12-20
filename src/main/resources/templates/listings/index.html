@@ -6,30 +6,50 @@
     <title th:text="${storeHome == true ? 'Chợ sinh viên VKU' : 'Tin đăng · VKU Student Marketplace'}">Tin đăng · VKU Student Marketplace</title>
     <link rel="stylesheet" href="/css/marketplace.css">
     <link rel="stylesheet" href="/css/listings.css">
-    <link rel="stylesheet" href="/css/storefront.css">
-    <script type="module" src="/js/listings.js"></script>
+    <link rel="stylesheet" th:href="@{/css/storefront.css(v=6)}">
+    <script type="module" th:src="@{/js/listings.js(v=7)}"></script>
 </head>
 <body class="storefront">
     <header th:replace="~{layout/header :: siteHeader}"></header>
-    <main class="store-content">
+    <main id="main-content" tabindex="-1" class="store-content" th:classappend="${storeHome == true} ? 'store-home'">
         <section th:if="${storeHome == true}" class="store-hero" aria-labelledby="home-title">
             <div class="store-hero-content">
                 <h1 id="home-title">Chợ sinh viên VKU</h1>
-                <p>Tìm giáo trình, thiết bị và đồ dùng được đăng bán bởi sinh viên VKU.</p>
-                <a class="store-cta" href="#tin-dang">Khám phá tin đăng <span aria-hidden="true">↓</span></a>
+                <p>Tìm giáo trình, thiết bị và đồ dùng ngay trong cộng đồng sinh viên VKU.</p>
+                <div class="hero-actions">
+                    <a class="store-cta" href="#tin-dang">Khám phá sản phẩm
+                        <svg th:replace="~{layout/icons :: icon('arrow-right')}"></svg>
+                    </a>
+                    <a class="secondary" th:if="${studentViewer}" th:href="@{/marketplace/my-listings(create=true)}">Đăng tin bán</a>
+                    <a class="secondary" th:if="${guestViewer}" th:href="@{/login}">Đăng tin bán</a>
+                </div>
+            </div>
+            <div class="hero-photo" aria-hidden="true">
+                <img th:src="@{/images/demo-listings/ba-lo-xanh.jpg}" alt="" fetchpriority="high" decoding="async">
             </div>
         </section>
+        <section th:if="${storeHome == true}" class="store-categories" aria-labelledby="category-title" data-category-section hidden>
+            <h2 id="category-title">Khám phá theo danh mục</h2>
+            <nav class="category-links" aria-labelledby="category-title" data-category-links></nav>
+        </section>
         <div th:unless="${storeHome == true}" class="store-page-heading">
-            <a href="/">Trang chủ</a>
+            <a class="secondary store-home-link" th:href="@{/}">
+                <svg th:replace="~{layout/icons :: icon('arrow-right')}"></svg>
+                <span>Trang chủ</span>
+            </a>
             <h1>Danh sách tin đăng</h1>
         </div>
         <div class="store-catalog" id="tin-dang">
+            <div class="filter-slot" data-filter-slot>
             <form class="card listing-filters store-filters" data-listing-filters action="/marketplace" method="get">
-                <h2>Bộ lọc</h2>
+                <div class="filter-heading">
+                    <h2 id="filter-title">Bộ lọc</h2>
+                    <button class="secondary filter-close" type="button" data-close-filters aria-label="Đóng bộ lọc" hidden>
+                        <svg th:replace="~{layout/icons :: icon('close')}"></svg>
+                    </button>
+                </div>
                 <input type="hidden" name="q">
-                <label>Danh mục
-                    <select name="category"><option value="">Tất cả danh mục</option></select>
-                </label>
+                <div th:replace="~{layout/category-picker :: picker('category', 'Tất cả danh mục', false)}"></div>
                 <label>Tình trạng
                     <select name="condition">
                         <option value="">Tất cả tình trạng</option>
@@ -50,10 +70,22 @@
                     <a href="/marketplace">Xóa bộ lọc</a>
                 </div>
             </form>
+            </div>
+            <dialog class="filter-drawer" aria-labelledby="filter-title" data-filter-drawer></dialog>
             <section class="listing-results" aria-labelledby="results-title">
-                <h2 id="results-title" th:text="${storeHome == true ? 'Tin đăng đang bán' : 'Kết quả tìm kiếm'}">Kết quả tìm kiếm</h2>
+                <div class="results-heading">
+                    <div>
+                        <h2 id="results-title" th:text="${storeHome == true ? 'Tin đăng mới nhất' : 'Kết quả tìm kiếm'}">Kết quả tìm kiếm</h2>
+                        <p class="hint" data-result-count hidden></p>
+                    </div>
+                    <button class="secondary filter-trigger" type="button" data-open-filters aria-haspopup="dialog" hidden>
+                        <svg th:replace="~{layout/icons :: icon('sliders')}"></svg>Bộ lọc
+                    </button>
+                </div>
+                <nav class="filter-chips" aria-label="Bộ lọc đang áp dụng" data-filter-chips hidden></nav>
+                <p class="visually-hidden" data-favorite-notice role="status"></p>
                 <p class="status" role="status" aria-live="polite">Đang tải tin đăng…</p>
-                <div class="listing-grid" data-listings></div>
+                <div class="listing-grid" data-listings th:data-allow-favorites="${studentReady}"></div>
                 <nav class="listing-pagination" aria-label="Phân trang" data-pagination hidden>
                     <a class="secondary" data-prev>Trang trước</a>
                     <span data-page-number></span>

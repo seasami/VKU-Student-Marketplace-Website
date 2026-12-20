@@ -18,7 +18,7 @@ public class MessagingService {
     private final MessageRepository messages = new MessageRepository();
     private final ProductRepository products = new ProductRepository();
 
-    public record ThreadView(String id, String title, String counterparty, boolean canMessage) {}
+    public record ThreadView(String id, String title, String counterparty, boolean canMessage, long unreadCount) {}
     public record MessageView(String id, String body, boolean mine, LocalDateTime sentAt) {}
     public record Detail(ThreadView thread, List<MessageView> messages) {}
 
@@ -57,6 +57,11 @@ public class MessagingService {
         }
     }
 
+    public void markRead(Long actor, Long id, Long throughMessageId) throws SQLException {
+        requireParticipant(id, actor);
+        messages.markReadThrough(id, actor, throughMessageId);
+    }
+
     private ConversationSummary requireParticipant(Long id, Long actor) throws SQLException {
         return conversations.findForParticipant(id, actor).orElseThrow(ConversationNotFoundException::new);
     }
@@ -64,6 +69,6 @@ public class MessagingService {
     private static ThreadView view(ConversationSummary summary) {
         var thread = summary.conversation();
         return new ThreadView(thread.getConversationId().toString(), summary.title(), summary.counterparty(),
-                "OPEN".equals(thread.getStatus()));
+                "OPEN".equals(thread.getStatus()), summary.unreadCount());
     }
 }

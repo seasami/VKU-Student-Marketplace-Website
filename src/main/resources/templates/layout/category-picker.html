@@ -1,0 +1,15 @@
+<div class="category-picker" data-category-control xmlns:th="http://www.thymeleaf.org"
+     th:fragment="picker(fieldName, prompt, required)">
+    <span th:id="${fieldName + '-label'}">Danh mục</span>
+    <input type="hidden" th:name="${fieldName}">
+    <details data-category-picker>
+        <summary th:aria-labelledby="|${fieldName}-label ${fieldName}-value|"
+                 th:aria-describedby="${required ? fieldName + '-error' : null}">
+            <span th:id="${fieldName + '-value'}" data-category-value th:text="${prompt}"></span>
+        </summary>
+        <ul th:id="${fieldName + '-options'}" class="category-options"
+            th:aria-labelledby="${fieldName + '-label'}" data-category-options></ul>
+    </details>
+    <p th:if="${required}" th:id="${fieldName + '-error'}" class="category-error"
+       role="alert" data-category-error hidden>Vui lòng chọn danh mục.</p>
+</div>

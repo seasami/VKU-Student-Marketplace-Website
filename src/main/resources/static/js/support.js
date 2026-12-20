@@ -1,4 +1,5 @@
 import { request } from "./marketplace.js";
+import { badge, setButtonBusy } from "./ui.js";
 
 const api = "/api/marketplace/support";
 const id = new URLSearchParams(location.search).get("id");
@@ -29,7 +30,7 @@ async function loadList() {
     if (version !== listVersion) return;
     const links = tickets.map(ticket => {
         const link = document.createElement("a");
-        link.textContent = `#${ticket.id} · ${ticket.subject} · ${labels[ticket.status]}`;
+        link.append(`#${ticket.id} · ${ticket.subject} `, badge(labels[ticket.status], ticket.status));
         link.href = "/marketplace/support?" + new URLSearchParams({ id: ticket.id });
         if (ticket.id === id) link.setAttribute("aria-current", "page");
         return link;
@@ -41,8 +42,8 @@ async function loadTicket() {
     if (!id) return;
     const data = await request(path);
     panel.querySelector("[data-ticket-title]").textContent = data.ticket.subject;
-    panel.querySelector("[data-ticket-status]").textContent =
-        `${labels[data.ticket.status]} · Ưu tiên: ${labels[data.ticket.priority]}`;
+    panel.querySelector("[data-ticket-status]").replaceChildren(
+        badge(labels[data.ticket.status], data.ticket.status), ` · Ưu tiên: ${labels[data.ticket.priority]}`);
     panel.querySelector("[data-ticket-description]").textContent = data.description;
     const result = panel.querySelector("[data-resolution]");
     result.hidden = !data.resolutionNote;
@@ -63,7 +64,7 @@ async function loadTicket() {
 async function change(control, run, refresh = true) {
     if (busy) return;
     busy = true;
-    control.disabled = true;
+    const finish = setButtonBusy(control, "Đang xử lý…");
     show("");
     try {
         await run();
@@ -72,7 +73,7 @@ async function change(control, run, refresh = true) {
         show(error.message);
     } finally {
         busy = false;
-        control.disabled = false;
+        finish();
     }
 }
 
@@ -102,4 +103,4 @@ for (const button of [claim, close]) {
     button.addEventListener("click", () => change(button, () => request(actions, "POST", { action: button.dataset.ticketAction })));
 }
 filter.addEventListener("change", () => loadList().catch(error => show(error.message)));
-Promise.all([loadList(), loadTicket()]).catch(error => show(error.message));
+Promise.all([loadList(), loadTicket()]).then(() => show("")).catch(error => show(error.message));

@@ -1,4 +1,6 @@
+import { createCategoryPicker } from "./category-picker.js";
 import { request } from "./marketplace.js";
+import { badge, setButtonBusy } from "./ui.js";
 
 const status = document.querySelector(".status");
 const managePage = document.querySelector("[data-manage-listings]");
@@ -11,6 +13,7 @@ function notice(message, error = false) {
     status.hidden = !message;
     status.textContent = message;
     status.classList.toggle("error", error);
+    status.classList.remove("empty-state", "is-success");
 }
 
 function onError(error) {
@@ -69,6 +72,7 @@ if (managePage) {
     const editorTitle = managePage.querySelector("[data-editor-title]");
     const newButton = managePage.querySelector("[data-new-listing]");
     const form = managePage.querySelector("[data-listing-form]");
+    const categoryPicker = createCategoryPicker(form.querySelector("[data-category-control]"));
     const copy = managePage.querySelector("[data-existing-images]");
     const list = managePage.querySelector("[data-my-listings]");
     const files = form.elements.namedItem("images");
@@ -91,11 +95,12 @@ if (managePage) {
         selectedId = item?.id ?? null;
         imageCount = 0;
         form.reset();
+        categoryPicker.setValue(item?.categoryId);
         files.required = !item;
         copy.replaceChildren();
         form.elements.namedItem("stock").value = item?.stock ?? 1;
         if (item) {
-            for (const name of ["title", "description", "categoryId", "price", "condition"]) {
+            for (const name of ["title", "description", "price", "condition"]) {
                 form.elements.namedItem(name).value = item[name];
             }
             showImages(item.id).catch(onError);
@@ -118,7 +123,8 @@ if (managePage) {
         const meta = node("div");
         const title = node("h2");
         title.append(item.status === "ACTIVE" && item.stock > 0 ? listingLink(item) : item.title);
-        meta.append(title, node("p", `${labels[item.status] || item.status} · ${currency.format(item.price)} · Còn ${item.stock}`, "listing-meta"));
+        meta.append(title, badge(labels[item.status] || item.status, item.status),
+            node("p", `${currency.format(item.price)} · Còn ${item.stock}`, "listing-meta"));
         article.append(meta);
         if (item.editable) {
             const actions = node("div", null, "marketplace-actions");
@@ -133,23 +139,18 @@ if (managePage) {
 
     async function load() {
         const data = await request(api);
-        const category = form.elements.namedItem("categoryId");
-        const value = category.value;
-        const names = new Map(data.categories.map(item => [item.id, item.name]));
-        const options = data.categories.map(item => new Option(
-            names.has(item.parentId) ? `${names.get(item.parentId)} › ${item.name}` : item.name, item.id));
-        options.sort((a, b) => a.text.localeCompare(b.text, "vi"));
-        category.replaceChildren(new Option("Chọn danh mục", ""), ...options);
-        category.value = value;
+        categoryPicker.setCategories(data.categories);
         list.replaceChildren(...data.listings.map(row));
         newButton.disabled = false;
         notice(data.listings.length ? "" : "Bạn chưa đăng tin nào.");
+        status.classList.toggle("empty-state", !data.listings.length);
     }
 
     newButton.addEventListener("click", () => edit(null));
-    cancel.addEventListener("click", () => { editor.hidden = true; });
+    cancel.addEventListener("click", () => { categoryPicker.close(); editor.hidden = true; newButton.focus(); });
     form.addEventListener("submit", async event => {
         event.preventDefault();
+        if (!categoryPicker.reportValidity()) return;
         const selectedFiles = Array.from(files.files);
         if (imageCount + selectedFiles.length > 5 || selectedFiles.some(file => file.size > 5 * 1024 * 1024)) {
             notice("Mỗi tin có tối đa 5 ảnh, mỗi ảnh không quá 5 MB.", true);
@@ -158,7 +159,8 @@ if (managePage) {
         const payload = Object.fromEntries(new FormData(form));
         delete payload.images;
         payload.stock = Number(payload.stock);
-        submit.disabled = cancel.disabled = newButton.disabled = true;
+        const finish = setButtonBusy(submit, "Đang lưu tin…");
+        cancel.disabled = newButton.disabled = true;
         let saved = false;
         try {
             if (selectedId) {
@@ -179,6 +181,7 @@ if (managePage) {
             try {
                 await load();
                 notice("Đã lưu tin đăng.");
+                status.classList.add("is-success");
             } catch (error) {
                 notice(`Đã lưu tin đăng. Chưa tải lại được danh sách. ${error.message}`, true);
             }
@@ -192,10 +195,15 @@ if (managePage) {
                 notice(`Đã lưu tin. Chưa hoàn tất tải ảnh. ${error.message}`, true);
             }
         } finally {
-            submit.disabled = cancel.disabled = newButton.disabled = false;
+            finish();
+            cancel.disabled = newButton.disabled = false;
         }
     });
-    load().catch(onError);
+    load().then(() => {
+        if (new URLSearchParams(location.search).get("create") !== "true") return;
+        history.replaceState(null, "", location.pathname);
+        edit(null);
+    }).catch(onError);
 }
 
 if (savedPage) {
@@ -218,6 +226,7 @@ if (savedPage) {
             return row;
         }));
         notice(saved.length ? "" : "Bạn chưa lưu tin yêu thích nào.");
+        status.classList.toggle("empty-state", !saved.length);
     }
     load().catch(onError);
 }

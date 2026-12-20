@@ -1,4 +1,5 @@
 import { request } from "./marketplace.js";
+import { badge, setButtonBusy } from "./ui.js";
 
 const api = "/api/marketplace/cart";
 const status = document.querySelector(".status");
@@ -26,7 +27,7 @@ function fail(error) {
 async function change(control, operation, reload = true) {
     if (busy) return;
     busy = true;
-    control.disabled = true;
+    const finish = setButtonBusy(control, "Đang xử lý…");
     status.hidden = true;
     try {
         await operation();
@@ -34,14 +35,14 @@ async function change(control, operation, reload = true) {
     } catch (error) {
         fail(error);
     } finally {
-        control.disabled = false;
+        finish();
         busy = false;
     }
 }
 
 function render(item) {
     const path = `${api}/${encodeURIComponent(item.productId)}`;
-    const card = node("article", "", "card");
+    const card = node("article", "", "card cart-item");
     const title = node("h2", "");
     if (item.available) {
         const link = node("a", item.title);
@@ -50,8 +51,9 @@ function render(item) {
     } else {
         title.textContent = item.title;
     }
-    card.append(title, node("p", `${item.seller} · ${money.format(item.price)} / sản phẩm`));
-    card.append(node("p", item.available ? `Trong giỏ: ${item.quantity} · Còn: ${item.stock}` : "Tin không còn khả dụng."));
+    card.append(title, badge(item.available ? "Còn bán" : "Tin không còn khả dụng", item.available ? "ACTIVE" : "REMOVED"),
+        node("p", `${item.seller} · ${money.format(item.price)} / sản phẩm`, "listing-meta"));
+    if (item.available) card.append(node("p", `Trong giỏ: ${item.quantity} · Còn: ${item.stock}`, "listing-meta"));
     const remove = node("button", "Bỏ khỏi giỏ", "secondary");
     remove.type = "button";
     remove.addEventListener("click", () => change(remove, () => request(path, "DELETE")));
@@ -59,7 +61,7 @@ function render(item) {
         card.append(remove);
         return card;
     }
-    const form = node("form", "", "order-form");
+    const form = node("form", "", "order-form cart-item-form");
     const quantityLabel = node("label", "Số lượng");
     const quantity = node("input", "");
     Object.assign(quantity, { type: "number", min: 1, max: item.stock, value: item.quantity, required: true });
@@ -93,7 +95,8 @@ function render(item) {
 
 async function load() {
     const items = await request(api);
-    list.replaceChildren(...(items.length ? items.map(render) : [node("p", "Giỏ hàng đang trống.")]));
+    list.replaceChildren(...(items.length ? items.map(render) : [node("p", "Giỏ hàng đang trống.", "empty-state")]));
+    status.hidden = true;
 }
 
 load().catch(fail);

@@ -1,0 +1,19 @@
+<details class="notification-menu" data-notification-menu xmlns:th="http://www.thymeleaf.org"
+         th:fragment="inbox" th:data-api="@{/api/marketplace/notifications}">
+    <summary class="notification-toggle" aria-label="Thông báo" title="Thông báo">
+        <svg class="icon" aria-hidden="true" focusable="false">
+            <use th:href="@{/images/icons.svg(v=2)} + '#bell'"></use>
+        </svg>
+        <span class="notification-count" aria-hidden="true" data-notification-count hidden></span>
+    </summary>
+    <section class="notification-panel" aria-labelledby="notification-title">
+        <div class="notification-heading">
+            <h2 id="notification-title">Thông báo</h2>
+            <button type="button" class="secondary" data-notification-read-all disabled>Đánh dấu tất cả đã đọc</button>
+        </div>
+        <p class="notification-status" role="status" data-notification-status hidden></p>
+        <ul class="notification-list" data-notification-list></ul>
+    </section>
+    <link rel="stylesheet" th:href="@{/css/notifications.css}">
+    <script type="module" th:src="@{/js/notifications.js}"></script>
+</details>

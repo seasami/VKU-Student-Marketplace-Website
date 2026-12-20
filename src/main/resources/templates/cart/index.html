@@ -12,10 +12,12 @@
 </head>
 <body class="storefront">
     <header th:replace="~{layout/header :: siteHeader}"></header>
-    <main class="catalog-layout">
-        <h1>Giỏ hàng</h1>
-        <a href="/marketplace">Tiếp tục duyệt tin</a>
-        <p class="status" role="status" hidden></p>
+    <main id="main-content" tabindex="-1" class="catalog-layout">
+        <div class="manage-heading">
+            <h1>Giỏ hàng</h1>
+            <a class="secondary" th:href="@{/marketplace}">Tiếp tục duyệt tin</a>
+        </div>
+        <p class="status" role="status">Đang tải giỏ hàng…</p>
         <div class="manage-list" data-cart-items></div>
     </main>
     <footer th:replace="~{layout/footer :: siteFooter}"></footer>

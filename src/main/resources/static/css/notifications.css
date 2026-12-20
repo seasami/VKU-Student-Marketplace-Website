@@ -1,0 +1,78 @@
+.notification-menu { position: relative; }
+.notification-toggle {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 2.75rem;
+    height: 2.75rem;
+    border-radius: 0.625rem;
+    list-style: none;
+    cursor: pointer;
+}
+.notification-toggle::-webkit-details-marker { display: none; }
+.notification-toggle:hover, .notification-menu[open] .notification-toggle { background: #eff6ff; }
+.notification-count {
+    position: absolute;
+    inset-block-start: 0.1rem;
+    inset-inline-end: 0;
+    min-width: 1.125rem;
+    padding: 0 0.25rem;
+    border: 1px solid var(--surface);
+    border-radius: 999px;
+    color: white;
+    background: var(--accent);
+    font-size: 0.7rem;
+    font-weight: 700;
+    line-height: 1rem;
+    text-align: center;
+}
+.notification-panel {
+    position: absolute;
+    z-index: 2;
+    inset-block-start: calc(100% + 0.25rem);
+    inset-inline-end: 0;
+    width: min(24rem, calc(100vw - 2rem));
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--surface);
+    box-shadow: 0 6px 22px #1428511a;
+}
+.notification-heading {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding: 0.75rem;
+    border-bottom: 1px solid var(--border);
+}
+.notification-heading h2 { margin: 0; font-size: 1rem; }
+.notification-heading button { padding-inline: 0.5rem; font-size: 0.75rem; white-space: normal; }
+.notification-list {
+    max-height: min(24rem, 55dvh);
+    margin: 0;
+    padding: 0.25rem;
+    overflow: auto;
+    list-style: none;
+}
+.notification-item {
+    display: grid;
+    grid-template-columns: 1.25rem minmax(0, 1fr) auto;
+    align-items: start;
+    gap: 0.625rem;
+    padding: 0.625rem;
+    border-radius: 0.5rem;
+    color: var(--primary);
+    text-decoration: none;
+}
+.notification-item:hover, .notification-item.is-unread { background: #eff6ff; }
+.notification-item.is-unread:hover { background: #dbeafe; }
+.notification-item-text { display: grid; min-width: 0; overflow-wrap: anywhere; }
+.notification-item-text strong { font-size: 0.875rem; }
+.notification-item-text small, .notification-status { color: var(--muted); font-size: 0.8rem; }
+.notification-status { margin: 0; padding: 0.75rem; }
+.notification-new { color: var(--accent); font-size: 0.7rem; font-weight: 750; }
+@media (max-width: 53.99rem) {
+    .notification-menu { position: static; }
+    .notification-panel { inset-inline: var(--store-gutter); width: auto; }
+}
