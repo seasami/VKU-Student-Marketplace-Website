@@ -77,8 +77,11 @@ public class LoginController {
         if (profile.isEmpty()) {
             return "/login";
         }
+        if ("MODERATOR".equals(profile.get().role())) {
+            return profile.get().completed() ? "/moderator" : "/moderator/profile";
+        }
         if (profile.get().completed()) {
-            return "/marketplace";
+            return "ADMIN".equals(profile.get().role()) ? "/admin" : "/marketplace";
         }
         return "ADMIN".equals(profile.get().role()) ? "/admin-profile" : "/student-profile";
     }

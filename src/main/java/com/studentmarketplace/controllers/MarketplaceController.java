@@ -50,6 +50,7 @@ public class MarketplaceController {
         if (!auth.isLoggedIn(request)) {
             return redirect(request, "/access-denied");
         }
+        if (auth.isModerator(request)) return redirect(request, "/moderator/profile");
         return redirect(request, auth.isAdmin(request) ? "/admin-profile" : "/student-profile");
     }
 

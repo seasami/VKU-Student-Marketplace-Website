@@ -1,0 +1,99 @@
+<th:block xmlns:th="http://www.thymeleaf.org" th:fragment="navigation(section)">
+<header class="admin-toolbar"
+       th:attr="data-csrf=${_csrf.token},data-csrf-header=${_csrf.headerName}">
+    <a class="skip-link" href="#main-content">Đến nội dung chính</a>
+    <a class="admin-home" th:href="@{/}">Xem website</a>
+    <th:block th:if="${siteAccount.moderator}"><details th:replace="~{layout/notifications :: inbox(@{/api/moderator/notifications})}"></details></th:block>
+    <th:block th:unless="${siteAccount.moderator}"><details th:replace="~{layout/notifications :: inbox(@{/api/admin/notifications})}"></details></th:block>
+    <details class="store-account">
+        <summary class="store-account-toggle" th:aria-label="|Tài khoản ${siteAccount.username}|">
+            <span class="store-username" th:text="${siteAccount.username}"></span>
+            <span th:replace="~{layout/header :: accountAvatar}"></span>
+        </summary>
+        <div class="store-account-menu">
+            <a th:if="${siteAccount.moderator}" href="/moderator/profile">Hồ sơ kiểm duyệt viên</a>
+            <a th:unless="${siteAccount.moderator}" th:href="@{/admin-profile}" th:attr="aria-current=${section == 'profile' ? 'page' : null}">Hồ sơ quản trị viên</a>
+            <a th:if="${siteAccount.passwordEnabled}" th:href="@{/account/password}"
+               th:attr="aria-current=${section == 'password' ? 'page' : null}">Đổi mật khẩu</a>
+            <button type="button" data-logout th:data-url="@{/api/auth/logout}" th:data-redirect="@{/login}">Đăng xuất</button>
+            <p class="account-notice" role="alert" hidden></p>
+        </div>
+    </details>
+</header>
+<aside class="admin-nav">
+    <a class="admin-brand" th:href="${siteAccount.moderator ? '/moderator' : '/admin'}">VKU Marketplace<span th:text="${siteAccount.moderator ? 'Kiểm duyệt hệ thống' : 'Quản trị hệ thống'}">Quản trị hệ thống</span></a>
+    <button type="button" class="admin-menu" aria-controls="admin-links" aria-expanded="false">Menu</button>
+    <nav id="admin-links" aria-label="Quản trị">
+        <th:block th:unless="${siteAccount.moderator}">
+        <a href="/admin#overview" data-review="overview">Tổng quan</a>
+        <a href="/admin#statistics" data-review="statistics">Báo cáo thống kê</a>
+        <details data-group="management">
+            <summary>Quản lý</summary>
+            <div>
+                <a href="/admin#accounts" data-tab="accounts">Tài khoản</a>
+                <a href="/admin#listings" data-tab="listings">Tin đăng</a>
+                <a href="/admin#categories" data-tab="categories">Danh mục</a>
+                <a href="/admin#orders" data-review="orders">Đơn hàng</a>
+            </div>
+        </details>
+        <details data-group="moderation">
+            <summary>Kiểm duyệt</summary>
+            <div>
+                <a href="/admin#reports" data-tab="reports">Báo cáo vi phạm</a>
+                <a href="/admin#disputes" data-review="disputes">Tranh chấp</a>
+                <a th:href="@{/marketplace/support}" th:attr="aria-current=${section == 'support' ? 'page' : null}">Hỗ trợ</a>
+            </div>
+        </details>
+        <details data-group="system">
+            <summary>Hệ thống</summary>
+            <div>
+                <a th:href="@{/marketplace/wallet}" th:attr="aria-current=${section == 'wallet' ? 'page' : null}">Ví mô phỏng</a>
+                <a href="/admin#audit" data-review="audit">Nhật ký quản trị</a>
+            </div>
+        </details>
+        <details data-group="team">
+            <summary>Nhân sự</summary>
+            <div>
+                <a href="/admin/team#team">Kiểm duyệt viên</a>
+                <a href="/admin/team#assign">Phân công công việc</a>
+                <a href="/admin/team#performance">Hiệu suất xử lý</a>
+                <a href="/admin/team#audit">Nhật ký kiểm duyệt</a>
+                <a href="/admin/team#history">Quyết định xử phạt</a>
+                <a href="/admin/team#reviews">Đánh giá</a>
+            </div>
+        </details>
+        </th:block>
+        <th:block th:if="${siteAccount.moderator}">
+            <a href="/moderator#overview">Tổng quan</a>
+            <details data-group="moderator-content">
+                <summary>Kiểm duyệt</summary>
+                <div>
+                    <a href="/moderator#reports">Báo cáo vi phạm</a>
+                    <a href="/moderator#products">Tin đăng</a>
+                    <a href="/moderator#reviews">Đánh giá</a>
+                    <a href="/moderator#accounts">Tài khoản</a>
+                    <a href="/moderator#history">Lịch sử xử phạt</a>
+                </div>
+            </details>
+            <details data-group="moderator-support">
+                <summary>Hỗ trợ</summary>
+                <div>
+                    <a href="/marketplace/support" th:attr="aria-current=${section == 'support' ? 'page' : null}">Phiếu hỗ trợ</a>
+                    <a href="/moderator#disputes">Tranh chấp</a>
+                </div>
+            </details>
+            <details data-group="moderator-work">
+                <summary>Công việc</summary>
+                <div>
+                    <a href="/moderator#mine">Đang xử lý</a>
+                    <a href="/moderator#done">Đã xử lý</a>
+                    <a href="/moderator#sent">Đã chuyển Admin</a>
+                    <a href="/moderator#audit">Nhật ký cá nhân</a>
+                </div>
+            </details>
+        </th:block>
+    </nav>
+    <script type="module" th:src="@{/js/site.js}"></script>
+    <script type="module" th:src="@{/js/admin-nav.js}"></script>
+</aside>
+</th:block>

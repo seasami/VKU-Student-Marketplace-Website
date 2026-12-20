@@ -2,6 +2,8 @@ package com.studentmarketplace.services;
 
 import java.sql.Connection;
 import java.sql.SQLException;
+import static com.studentmarketplace.repositories.AdminRepositorySql.audit;
+import static com.studentmarketplace.utilities.JdbcUtil.inTransaction;
 import java.util.Optional;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -23,12 +25,6 @@ public class UserService {
     private static final String active = "ACTIVE";
     private static final String locked = "LOCKED";
     private static final String disabled = "DISABLED";
-
-    public enum UpdateStatusResult {
-        UPDATED,
-        UNCHANGED,
-        NOT_FOUND
-    }
 
     private final UserRepository repository;
     private final AdminRepository adminRepository = new AdminRepository();
@@ -53,19 +49,19 @@ public class UserService {
 
     public Long createAccount(String username, String email, String password, String role,
                               HttpServletRequest request, AuthService authService) throws SQLException {
-        authService.requireAdmin(request, "tạo tài khoản qua chức năng quản trị");
-        return createAccount(username, email, password, role);
+        Long actor = authService.requireAdmin(request, "tạo tài khoản qua chức năng quản trị");
+        return createAccount(username, email, password, role, actor);
     }
 
     Long createStudentAccount(String username, String email, String password) throws SQLException {
-        return createAccount(username, email, password, student);
+        return createAccount(username, email, password, student, null);
     }
 
-    private Long createAccount(String username, String email, String password, String role) throws SQLException {
+    private Long createAccount(String username, String email, String password, String role, Long actor) throws SQLException {
         ValidationUtil.requireText(username, "Tên người dùng", 100);
         ValidationUtil.requireEmail(email);
         ValidationUtil.requirePassword(password);
-        if (!student.equals(role) && !admin.equals(role)) {
+        if (!student.equals(role) && !admin.equals(role) && !"MODERATOR".equals(role)) {
             throw new IllegalArgumentException("Vai trò không hợp lệ.");
         }
         if (repository.findByUsername(username).isPresent()) {
@@ -81,6 +77,7 @@ public class UserService {
             try {
                 Long userId = insertAccount(connection, user);
                 createDefaultProfile(connection, userId, role);
+                if (actor != null) audit(connection,actor,"ACCOUNT_CREATE",userId,username + " · " + role);
                 connection.commit();
                 return userId;
             } catch (SQLException | RuntimeException exception) {
@@ -173,45 +170,14 @@ public class UserService {
         return repository.updatePasswordIfUnchanged(user.getUserId(), currentPasswordHash, newPasswordHash) == 1;
     }
 
-    public UpdateStatusResult updateStatus(Long userId, String status,
-                                           HttpServletRequest request, AuthService authService) throws SQLException {
-        authService.requireAdmin(request, "đổi trạng thái tài khoản");
-        if (!active.equals(status) && !locked.equals(status) && !disabled.equals(status)) {
-            throw new IllegalArgumentException("Trạng thái tài khoản không hợp lệ.");
-        }
-        
-        try (Connection connection = DatabaseConnection.getConnection()) {
-            connection.setAutoCommit(false);
-            try {
-                Optional<String> currentStatus = repository.findStatusForUpdate(connection, userId);
-                UpdateStatusResult result;
-                if (currentStatus.isEmpty()) {
-                    result = UpdateStatusResult.NOT_FOUND;
-                } else if (status.equals(currentStatus.get())) {
-                    result = UpdateStatusResult.UNCHANGED;
-                } else {
-                    if (repository.updateStatus(connection, userId, status) != 1) {
-                        throw new SQLException("Không thể cập nhật trạng thái tài khoản.");
-                    }
-                    result = UpdateStatusResult.UPDATED;
-                }
-                connection.commit();
-                return result;
-            } catch (SQLException | RuntimeException exception) {
-                try {
-                    connection.rollback();
-                } catch (SQLException rollbackException) {
-                    exception.addSuppressed(rollbackException);
-                }
-                throw exception;
-            }
-        }
-    }
-
     public boolean delete(Long userId, HttpServletRequest request, AuthService authService) throws SQLException {
-        authService.requireAdmin(request, "xóa tài khoản");
+        Long actor = authService.requireAdmin(request, "xóa tài khoản");
         try {
-            if (repository.delete(userId) == 1) {
+            if (inTransaction(c -> {
+                if (repository.delete(c,userId) != 1) return false;
+                audit(c,actor,"ACCOUNT_DELETE",userId,"Đã xóa tài khoản vô hiệu hóa");
+                return true;
+            })) {
                 return true;
             }
         } catch (SQLException exception) {

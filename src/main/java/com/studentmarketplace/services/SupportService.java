@@ -1,6 +1,8 @@
 package com.studentmarketplace.services;
 
 import java.sql.SQLException;
+import static com.studentmarketplace.repositories.AdminRepositorySql.audit;
+import static com.studentmarketplace.utilities.JdbcUtil.inTransaction;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Set;
@@ -74,16 +76,20 @@ public class SupportService {
     public void act(Long admin, Long id, String action, String note) throws SQLException {
         requireVisible(admin, true, id);
         ValidationUtil.oneOf(action, "Thao tác", "CLAIM", "RESOLVE", "CLOSE");
-        int updated = switch (action) {
-            case "CLAIM" -> tickets.assignAdmin(id, admin);
-            case "RESOLVE" -> {
-                ValidationUtil.requireText(note, "Kết quả xử lý", 1000);
-                yield tickets.resolve(id, admin, note.strip());
-            }
-            case "CLOSE" -> tickets.close(id, admin);
-            default -> throw new IllegalArgumentException("Thao tác không hợp lệ.");
-        };
-        if (updated == 0) throw new IllegalStateException("Không thể thực hiện thao tác với trạng thái hoặc người phụ trách hiện tại.");
+        inTransaction(c -> {
+            int updated = switch (action) {
+                case "CLAIM" -> tickets.assignAdmin(c,id, admin);
+                case "RESOLVE" -> {
+                    ValidationUtil.requireText(note, "Kết quả xử lý", 1000);
+                    yield tickets.resolve(c,id, admin, note.strip());
+                }
+                case "CLOSE" -> tickets.close(c,id, admin);
+                default -> throw new IllegalArgumentException("Thao tác không hợp lệ.");
+            };
+            if (updated == 0) throw new IllegalStateException("Không thể thực hiện thao tác với trạng thái hoặc người phụ trách hiện tại.");
+            audit(c,admin,"SUPPORT_" + action,id,note == null ? action : note);
+            return null;
+        });
     }
 
     private SupportTicket requireVisible(Long actor, boolean admin, Long id) throws SQLException {

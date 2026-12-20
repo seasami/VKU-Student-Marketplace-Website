@@ -10,6 +10,16 @@
 
 .storefront > main { flex-grow: 1; min-width: 0; scroll-margin-top: var(--header-offset); }
 .storefront > main:focus { outline: none; }
+
+.access-denied-layout {
+    display: grid;
+    place-items: center;
+    padding: 2rem var(--store-gutter);
+    text-align: center;
+}
+.access-denied-layout .card { width: min(100%, 38rem); }
+.access-denied-layout h1 { font-size: clamp(1.35rem, 3vw, 1.875rem); line-height: 1.35; text-wrap: balance; }
+
 .store-header-main, .store-header-menu > nav, .store-content, .store-footer-main, .storefront .catalog-layout {
     width: min(var(--store-width), calc(100% - 2 * var(--store-gutter)));
     margin-inline: auto;
@@ -52,7 +62,7 @@
 }
 .store-search input { margin: 0; border-radius: 0.625rem 0 0 0.625rem; background: var(--background); }
 .store-search button { padding-inline: 0.85rem; border-radius: 0 0.625rem 0.625rem 0; }
-.header-actions { display: flex; gap: 0.25rem; align-items: center; }
+.header-actions { grid-column: -2; display: flex; gap: 0.25rem; align-items: center; }
 .header-tool, .nav-toggle, .store-login, .store-account-toggle {
     display: inline-flex;
     align-items: center;
@@ -147,6 +157,16 @@
 .account-form { display: grid; gap: 1rem; margin-top: 1.5rem; }
 .password-control { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.5rem; }
 .password-control .password-toggle { align-self: end; min-width: 4.25rem; }
+.auth-layout .password-control, [data-password-form] .password-control { grid-template-columns: minmax(0, 1fr); }
+.password-visibility { display: flex; align-items: center; gap: 0.5rem; cursor: pointer; }
+.password-visibility input {
+    width: 1.1rem;
+    height: 1.1rem;
+    min-height: 0;
+    margin: 0;
+    accent-color: var(--accent);
+    cursor: pointer;
+}
 .password-field .hint { display: block; margin-top: 0.375rem; }
 .avatar-panel { margin-top: 1.25rem; padding: 1.25rem; }
 .avatar-editor { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 1rem; margin-top: 1rem; }
@@ -211,14 +231,6 @@
 .category-link:hover { border-color: var(--accent); background: #eff6ff; }
 
 .store-page-heading { margin-bottom: 1.25rem; }
-.store-home-link {
-    gap: 0.375rem;
-    margin-bottom: 0.75rem;
-    padding-inline: 0.75rem;
-    color: var(--primary);
-    font-size: 0.875rem;
-}
-.store-home-link .icon { width: 1rem; height: 1rem; transform: rotate(180deg); }
 .store-catalog { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: 1rem; scroll-margin-top: var(--header-offset); }
 .store-catalog .store-filters { grid-template-columns: minmax(0, 1fr); margin: 0; padding: 1rem; }
 .category-picker > span { display: block; margin-bottom: 0.35rem; font-size: 0.875rem; font-weight: 650; }

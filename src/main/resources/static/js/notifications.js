@@ -29,14 +29,15 @@ function itemLink(item) {
     const title = document.createElement("strong");
     title.textContent = item.title;
     const product = document.createElement("small");
-    product.textContent = item.product;
+    product.textContent = item.detail ?? item.product;
     const timestamp = document.createElement("small");
     const sentAt = Array.isArray(item.createdAt)
         ? new Date(item.createdAt[0], item.createdAt[1] - 1, ...item.createdAt.slice(2, 6))
         : new Date(item.createdAt);
     timestamp.textContent = clock.format(sentAt);
     text.append(title, product, timestamp);
-    link.append(icon(item.kind === "MESSAGE" ? "message" : "package"), text);
+    if (!menu.closest(".admin-toolbar")) link.append(icon(item.kind === "MESSAGE" ? "message" : "package"));
+    link.append(text);
     if (item.unread) {
         const marker = document.createElement("span");
         marker.className = "notification-new";
@@ -47,6 +48,8 @@ function itemLink(item) {
             event.preventDefault();
             try {
                 await request(`${api}/${item.kind}/${item.id}/read`, "PUT");
+                menu.open = false;
+                if (link.pathname === location.pathname && link.search === location.search) refresh();
                 location.assign(link.href);
             } catch (error) {
                 showStatus(error.message);

@@ -108,10 +108,9 @@ public class CategoryRepository {
         return categories;
     }
 
-    public Long insert(Category category) throws SQLException {
+    public Long insert(Connection connection, Category category) throws SQLException {
         String sql = "INSERT INTO category (parent_id, category_name, description, status) VALUES (?, ?, ?, ?)";
-        try (Connection connection = DatabaseConnection.getConnection();
-             PreparedStatement statement = connection.prepareStatement(
+        try (PreparedStatement statement = connection.prepareStatement(
                      sql, PreparedStatement.RETURN_GENERATED_KEYS)) {
             JdbcUtil.setNullableLong(statement, 1, category.getParentCategoryId());
             statement.setString(2, category.getCategoryName());
@@ -130,10 +129,9 @@ public class CategoryRepository {
         }
     }
 
-    public int update(Category category) throws SQLException {
+    public int update(Connection connection, Category category) throws SQLException {
         String sql = "UPDATE category SET parent_id = ?, category_name = ?, description = ?, status = ? WHERE category_id = ?";
-        try (Connection connection = DatabaseConnection.getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql)) {
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
             JdbcUtil.setNullableLong(statement, 1, category.getParentCategoryId());
             statement.setString(2, category.getCategoryName());
             statement.setString(3, category.getDescription());
@@ -143,10 +141,9 @@ public class CategoryRepository {
         }
     }
 
-    public int delete(Long categoryId) throws SQLException {
+    public int delete(Connection connection, Long categoryId) throws SQLException {
         String sql = "DELETE FROM category WHERE category_id = ?";
-        try (Connection connection = DatabaseConnection.getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql)) {
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setLong(1, categoryId);
             return statement.executeUpdate();
         }

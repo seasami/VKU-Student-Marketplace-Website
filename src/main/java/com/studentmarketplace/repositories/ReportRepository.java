@@ -46,10 +46,9 @@ public class ReportRepository {
         return reports;
     }
 
-    public int start(Long reportId, Long adminId) throws SQLException {
-        String sql = "UPDATE report SET status = 'IN_PROGRESS', handled_by = ? WHERE report_id = ? AND status = 'PENDING'";
-        try (Connection connection = DatabaseConnection.getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql)) {
+    public int start(Connection connection, Long reportId, Long adminId) throws SQLException {
+        String sql = "UPDATE report SET status = 'IN_PROGRESS', assigned_at=NOW(), handled_by = ? WHERE report_id = ? AND status = 'PENDING'";
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setLong(1, adminId);
             statement.setLong(2, reportId);
             return statement.executeUpdate();
@@ -194,10 +193,9 @@ public class ReportRepository {
         }
     }
 
-    public int handle(Long reportId, Long adminId, String newStatus, String adminNote) throws SQLException {
-        String sql = "UPDATE report SET status = ?, handled_by = ?, handled_at = CURRENT_TIMESTAMP, resolution_note = ? WHERE report_id = ? AND status IN('PENDING', 'IN_PROGRESS')";
-        try (Connection connection = DatabaseConnection.getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql)) {
+    public int handle(Connection connection, Long reportId, Long adminId, String newStatus, String adminNote) throws SQLException {
+        String sql = "UPDATE report SET status = ?, handled_by = ?, handled_at = CURRENT_TIMESTAMP, resolution_note = ? WHERE report_id = ? AND status IN('PENDING', 'IN_PROGRESS','ESCALATED')";
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setString(1, newStatus);
             statement.setLong(2, adminId);
             JdbcUtil.setNullableString(statement, 3, adminNote);

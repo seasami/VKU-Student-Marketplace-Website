@@ -6,6 +6,8 @@ import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
 import java.sql.Connection;
 import java.sql.SQLException;
+import static com.studentmarketplace.repositories.AdminRepositorySql.audit;
+import static com.studentmarketplace.utilities.JdbcUtil.inTransaction;
 import java.time.LocalDateTime;
 import java.util.Base64;
 import java.util.List;
@@ -40,7 +42,7 @@ public class SimulatedPaymentService {
     }
 
     public record IssuedCode(String code, LocalDateTime expiresAt) {}
-    public record PaymentView(BigDecimal amount, BigDecimal feeAmount, BigDecimal sellerNetAmount) {}
+    public record PaymentView(BigDecimal amount, BigDecimal feeAmount, BigDecimal sellerNetAmount, String status) {}
     public record FeeInput(BigDecimal rate, LocalDateTime effectiveFrom, LocalDateTime effectiveTo) {}
     public record FeeView(String id, BigDecimal rate, LocalDateTime effectiveFrom, LocalDateTime effectiveTo, boolean active) {}
 
@@ -86,7 +88,7 @@ public class SimulatedPaymentService {
 
     PaymentView detail(Long orderId) throws SQLException {
         return payments.findByOrderId(orderId).map(payment -> new PaymentView(payment.getAmount(),
-                payment.getFeeAmount(), payment.getSellerNetAmount())).orElse(null);
+                payment.getFeeAmount(), payment.getSellerNetAmount(), payment.getStatus())).orElse(null);
     }
 
     public List<FeeView> fees() throws SQLException {
@@ -94,7 +96,7 @@ public class SimulatedPaymentService {
                 fee.getEffectiveFrom(), fee.getEffectiveTo(), fee.getActive())).toList();
     }
 
-    public Long addFee(FeeInput input) throws SQLException {
+    public Long addFee(Long actor, FeeInput input) throws SQLException {
         var rate = input.rate();
         if (rate == null || rate.signum() < 0 || rate.compareTo(BigDecimal.ONE) > 0 || rate.stripTrailingZeros().scale() > 6) {
             throw new IllegalArgumentException("Tỷ lệ phí phải từ 0 đến 1 với tối đa 6 chữ số thập phân.");
@@ -105,11 +107,20 @@ public class SimulatedPaymentService {
         if (to != null && !to.isAfter(from)) {
             throw new IllegalArgumentException("Thời hạn kết thúc phải sau thời điểm bắt đầu.");
         }
-        return fees.insert(new PlatformFeeRule(rate, from, to));
+        var rule = new PlatformFeeRule(rate, from, to);
+        return inTransaction(c -> {
+            Long id = fees.insert(c,rule);
+            audit(c,actor,"FEE_CREATE",id,"Tỷ lệ " + rate);
+            return id;
+        });
     }
 
-    public void deactivateFee(Long id) throws SQLException {
-        if (fees.deactivate(id) == 0) throw new IllegalStateException("Quy tắc phí đã ngừng áp dụng hoặc không tồn tại.");
+    public void deactivateFee(Long actor, Long id) throws SQLException {
+        inTransaction(c -> {
+            if (fees.deactivate(c,id) == 0) throw new IllegalStateException("Quy tắc phí đã ngừng áp dụng hoặc không tồn tại.");
+            audit(c,actor,"FEE_DISABLE",id,"Ngừng áp dụng");
+            return null;
+        });
     }
 
     private static void requirePendingTransfer(MarketOrder order) {

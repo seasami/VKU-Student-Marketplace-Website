@@ -23,6 +23,7 @@ public class NotificationService {
 
     public void markRead(Long actor, String kind, Long id) throws SQLException {
         switch (kind) {
+            case "NOTICE" -> notifications.markNoticeRead(actor,id);
             case "MESSAGE" -> notifications.markMessageRead(actor, id);
             case "ORDER" -> notifications.markOrderRead(actor, id);
             default -> throw new IllegalArgumentException("Loại thông báo không hợp lệ.");
@@ -34,6 +35,12 @@ public class NotificationService {
     }
 
     private static Item toItem(NotificationRepository.Event event) {
+        if ("NOTICE".equals(event.kind())) {
+            String prefix = "Bổ sung bằng chứng đơn #";
+            String path = event.detail().startsWith(prefix) ? "/marketplace/orders/" + event.detail().substring(prefix.length()) : "/marketplace/support";
+            return new Item(event.kind(),Long.toString(event.id()),event.detail(),event.product(),
+                    path,event.createdAt(),event.unread());
+        }
         boolean message = "MESSAGE".equals(event.kind());
         String title = message ? event.detail() + " đã gửi tin nhắn" : switch (event.detail()) {
             case "PENDING_SELLER" -> "Có yêu cầu mua mới";

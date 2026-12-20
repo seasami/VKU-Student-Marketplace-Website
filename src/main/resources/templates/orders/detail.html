@@ -25,6 +25,23 @@
                     <h1 data-order-title></h1>
                     <dl class="listing-facts" data-trade-facts></dl>
                     <div class="marketplace-actions" data-trade-actions></div>
+                    <form class="order-form" data-evidence hidden>
+                        <strong>Yêu cầu bổ sung bằng chứng</strong>
+                        <p data-evidence-question></p>
+                        <label>Bằng chứng bổ sung<textarea name="evidence" required maxlength="4000"></textarea></label>
+                        <button type="submit">Gửi bằng chứng</button>
+                    </form>
+                    <details data-dispute hidden>
+                        <summary>Yêu cầu phân xử</summary>
+                        <form class="order-form">
+                            <p>Giao dịch sẽ tạm dừng cho đến khi quản trị viên phân xử.</p>
+                            <label>Lý do<textarea name="reason" maxlength="500" required></textarea></label>
+                            <label>Bằng chứng (nội dung trao đổi, thời điểm, đường dẫn ảnh)
+                                <textarea name="evidence" maxlength="4000" required></textarea>
+                            </label>
+                            <button type="submit">Mở tranh chấp</button>
+                        </form>
+                    </details>
                     <form class="order-form" data-transfer-form hidden>
                         <p class="hint">Mã chỉ dùng để xác nhận thanh toán trong bản mô phỏng.</p>
                         <button type="button" class="secondary" data-issue-code>Tạo mã mô phỏng</button>

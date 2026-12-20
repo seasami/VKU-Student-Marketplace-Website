@@ -36,11 +36,11 @@ public class ValidationUtil {
     }
 
     public static void requirePassword(String password) {
+        if (password != null) PasswordUtil.requireBcryptLength(password);
         requireText(password, "Mật khẩu", 128);
         if (password.length() < 8) {
             throw new IllegalArgumentException("Mật khẩu phải có ít nhất 8 ký tự.");
         }
-        PasswordUtil.requireBcryptLength(password);
     }
 
     public static void requireNumber(String numberStr, String fieldName) {

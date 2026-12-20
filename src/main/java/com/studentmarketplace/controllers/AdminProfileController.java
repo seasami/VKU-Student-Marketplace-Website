@@ -46,6 +46,11 @@ public class AdminProfileController {
         return new ModelAndView(allowed ? "admin/profile" : "redirect:/access-denied");
     }
 
+    @GetMapping("/moderator/profile")
+    public ModelAndView moderatorProfile(HttpServletRequest request) throws SQLException {
+        return new ModelAndView(authService.isModerator(request) ? "admin/profile" : "redirect:/access-denied");
+    }
+
     @GetMapping(path = "/api/admins/me", produces = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<ProfileView> getMyProfile(HttpServletRequest request) throws SQLException {
         AdminService.MyProfile profile = adminService.getMyProfile(request, authService).orElse(null);
@@ -71,7 +76,7 @@ public class AdminProfileController {
         boolean wasComplete = authService.hasCompletedProfile(request);
         boolean updated = adminService.updateProfile(userId, input.fullName().strip(), input.gender(), dob,
                 input.adminCode().strip(), input.department().strip(), input.phone(), request, authService);
-        String nextPage = updated && !wasComplete && authService.hasCompletedProfile(request) ? "/marketplace" : null;
-        return new ProfileResult(updated ? "Đã lưu hồ sơ quản trị viên." : "Hồ sơ quản trị viên không có thay đổi.", nextPage);
+        String nextPage = updated && !wasComplete && authService.hasCompletedProfile(request) ? (authService.isModerator(request) ? "/moderator" : "/admin") : null;
+        return new ProfileResult(updated ? "Đã lưu hồ sơ nhân sự." : "Hồ sơ nhân sự không có thay đổi.", nextPage);
     }
 }

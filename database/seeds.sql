@@ -1,6 +1,6 @@
 -- Chỉ chạy ở dev. Có tài khoản demo dùng mật khẩu công khai.
 -- Dữ liệu mẫu cho môi trường phát triển. Chạy sau database/schema.sql.
--- Mật khẩu chung của các tài khoản mẫu: ChoSinhVien2026!
+-- Mật khẩu các tài khoản mẫu trừ mod: ChoSinhVien2026!
 USE marketplace;
 SET NAMES utf8mb4;
 
@@ -236,4 +236,14 @@ SELECT @don_hang, @gia_huy, @minh_anh, @gia_huy, @minh_anh, 5,
        'Sách đúng mô tả, bạn bán giao đúng giờ.', '2026-12-02 17:00:00'
 WHERE NOT EXISTS (SELECT 1 FROM review WHERE order_id = @don_hang AND reviewer_id = @gia_huy);
 
+COMMIT;
+
+-- Local demonstration account only. Never replace an existing user's credentials.
+START TRANSACTION;
+INSERT INTO user(username,email,password_hash,role)
+SELECT 'mod','mod@example.com','$2a$10$wy8Bna6tzdflNRpTPLRpE.V97kmOY.gVZCXVQYxR015nvdBxnr/x.','MODERATOR'
+WHERE NOT EXISTS (SELECT 1 FROM user WHERE username='mod' OR email='mod@example.com');
+INSERT INTO admin(user_id,fullname,gender,dob,admin_code,department,phone)
+SELECT LAST_INSERT_ID(),'Kiểm duyệt viên mẫu','OTHER','2000-01-01','MOD-DEMO','Kiểm duyệt','0900000998'
+WHERE ROW_COUNT()=1;
 COMMIT;

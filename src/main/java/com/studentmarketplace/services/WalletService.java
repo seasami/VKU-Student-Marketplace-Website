@@ -103,6 +103,8 @@ public class WalletService {
                 requirePending(withdrawals.reject(connection, admin, note, id));
                 releaseIfHeld(connection, withdrawal, "Quản trị viên từ chối");
             }
+            com.studentmarketplace.repositories.AdminRepositorySql.audit(connection,admin,"WITHDRAWAL_" + action,id,
+                    withdrawal.getAmount() + " · " + (note == null ? "" : note));
             return null;
         });
     }

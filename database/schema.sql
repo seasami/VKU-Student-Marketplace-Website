@@ -9,7 +9,9 @@ CREATE TABLE user (
   password_hash VARCHAR(255) NOT NULL,
   google_sub VARCHAR(255) CHARACTER SET ascii COLLATE ascii_bin NULL UNIQUE,
   username_changed_at DATETIME NULL,
-  role ENUM('STUDENT','ADMIN') NOT NULL DEFAULT 'STUDENT',
+  locked_until DATETIME NULL,
+  INDEX idx_unlock(status,locked_until),
+  role ENUM('STUDENT','ADMIN','MODERATOR') NOT NULL DEFAULT 'STUDENT',
   status ENUM('ACTIVE','LOCKED','DISABLED') NOT NULL DEFAULT 'ACTIVE',
   session_version BIGINT NOT NULL DEFAULT 0,
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -117,6 +119,7 @@ END//
 DELIMITER ;
 
 CREATE TABLE product (
+  moderation_hold BOOLEAN NOT NULL DEFAULT FALSE,
   product_id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   seller_id BIGINT UNSIGNED NOT NULL,
   category_id BIGINT UNSIGNED NOT NULL,
@@ -197,6 +200,8 @@ CREATE TABLE market_order (
   stock_reserved_on_accept BOOLEAN NOT NULL DEFAULT FALSE,
   accepted_at DATETIME NULL,
   payment_due_at DATETIME NULL,
+  INDEX idx_order_created(created_at),
+  INDEX idx_order_completed(completed_at),
   INDEX idx_order_due (status, payment_due_at, order_id),
   paid_at DATETIME NULL,
   buyer_confirmed_at DATETIME NULL,
@@ -219,11 +224,11 @@ CREATE TABLE market_order (
     (status <> 'PAID_BANK_TRANSFER' OR payment_method = 'BANK_TRANSFER')
     AND (status <> 'PAID_COD' OR payment_method = 'COD')
   ),
-  CONSTRAINT chk_market_order_completion CHECK (
+  completed_by_admin BIGINT UNSIGNED NULL,
+  CONSTRAINT chk_order_completed CHECK (
     status <> 'COMPLETED'
     OR (
-      buyer_confirmed_at IS NOT NULL
-      AND seller_confirmed_at IS NOT NULL
+      (completed_by_admin IS NOT NULL OR (buyer_confirmed_at IS NOT NULL AND seller_confirmed_at IS NOT NULL))
       AND completed_at IS NOT NULL
     )
   ),
@@ -391,6 +396,7 @@ CREATE TABLE wallet_transaction (
 ) ENGINE=InnoDB;
 
 CREATE TABLE review (
+  hidden BOOLEAN NOT NULL DEFAULT FALSE,
   review_id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   order_id BIGINT UNSIGNED NOT NULL,
   buyer_id BIGINT UNSIGNED NOT NULL,
@@ -422,7 +428,8 @@ CREATE TABLE report (
   target_review_id BIGINT UNSIGNED NULL,
   reason VARCHAR(120) NOT NULL,
   details TEXT NULL,
-  status ENUM('PENDING','IN_PROGRESS','RESOLVED','DISMISSED') NOT NULL DEFAULT 'PENDING',
+  assigned_at DATETIME NULL,
+  status ENUM('PENDING','IN_PROGRESS','RESOLVED','DISMISSED','ESCALATED') NOT NULL DEFAULT 'PENDING',
   handled_by BIGINT UNSIGNED NULL,
   handled_at DATETIME NULL,
   resolution_note VARCHAR(500) NULL,
@@ -447,6 +454,7 @@ CREATE TABLE report (
 CREATE TABLE support_ticket (
   ticket_id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   requester_id BIGINT UNSIGNED NOT NULL,
+  assigned_at DATETIME NULL,
   assigned_admin_id BIGINT UNSIGNED NULL,
   subject VARCHAR(180) NOT NULL,
   description TEXT NOT NULL,
@@ -510,4 +518,73 @@ CREATE TABLE login_attempt (
   failures INT UNSIGNED NOT NULL DEFAULT 0,
   blocked_until DATETIME NULL,
   INDEX idx_attempt_started (started_at)
+) ENGINE=InnoDB;
+
+CREATE TABLE order_dispute (
+  investigator_id BIGINT UNSIGNED NULL,
+  assigned_at DATETIME NULL,
+  recommendation TEXT NULL,
+  evidence_request TEXT NULL,
+  awaiting_evidence BOOLEAN NOT NULL DEFAULT FALSE,
+  CONSTRAINT fk_dispute_investigator FOREIGN KEY (investigator_id) REFERENCES admin(user_id),
+  dispute_id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  order_id BIGINT UNSIGNED NOT NULL,
+  opened_by BIGINT UNSIGNED NOT NULL,
+  reason VARCHAR(500) NOT NULL,
+  evidence TEXT NOT NULL,
+  opened_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  decision ENUM('COMPLETE','DISMISS','REFUND','COD_RETURN') NULL,
+  decided_by BIGINT UNSIGNED NULL,
+  resolution VARCHAR(500) NULL,
+  returned BOOLEAN NOT NULL DEFAULT FALSE,
+  decided_at DATETIME NULL,
+  FOREIGN KEY (order_id) REFERENCES market_order(order_id),
+  KEY idx_dispute_order (order_id,decision),
+  KEY idx_dispute_decided (decided_at)
+) ENGINE=InnoDB;
+
+CREATE TABLE admin_audit (
+  audit_id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  actor_id BIGINT UNSIGNED NULL,
+  actor_name VARCHAR(100) NOT NULL,
+  action_name VARCHAR(60) NOT NULL,
+  target_id BIGINT UNSIGNED NOT NULL,
+  detail TEXT NOT NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  KEY idx_audit_target (action_name,target_id)
+) ENGINE=InnoDB;
+
+CREATE TABLE moderation_notice (
+  notice_id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  user_id BIGINT UNSIGNED NOT NULL,
+  audit_id BIGINT UNSIGNED NOT NULL,
+  title VARCHAR(200) NOT NULL,
+  reason VARCHAR(500) NOT NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  read_at DATETIME NULL,
+  KEY idx_notice_user (user_id,created_at),
+  FOREIGN KEY (audit_id) REFERENCES admin_audit(audit_id)
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS admin_notification_read (
+  admin_id BIGINT UNSIGNED NOT NULL,
+  event_kind VARCHAR(32) NOT NULL,
+  event_id BIGINT UNSIGNED NOT NULL,
+  read_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (admin_id, event_kind, event_id),
+  FOREIGN KEY (admin_id) REFERENCES user(user_id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+CREATE TABLE moderation_penalty (
+  audit_id BIGINT UNSIGNED PRIMARY KEY,
+  student_id BIGINT UNSIGNED NOT NULL,
+  action_type ENUM('REMIND','WARN','LOCK','HIDE_PRODUCT','HIDE_REVIEW') NOT NULL,
+  target_id BIGINT UNSIGNED NOT NULL,
+  expires_at DATETIME NULL,
+  revoked_by BIGINT UNSIGNED NULL,
+  revoked_at DATETIME NULL,
+  revoke_reason VARCHAR(500) NULL,
+  INDEX idx_penalty_student(student_id,audit_id),
+  FOREIGN KEY (audit_id) REFERENCES admin_audit(audit_id),
+  FOREIGN KEY (revoked_by) REFERENCES admin(user_id)
 ) ENGINE=InnoDB;

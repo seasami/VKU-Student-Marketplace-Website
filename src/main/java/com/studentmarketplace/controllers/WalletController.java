@@ -42,6 +42,7 @@ public class WalletController {
     public ModelAndView page(HttpServletRequest request, HttpServletResponse response) throws SQLException {
         noStore(response);
         if (!auth.isLoggedIn(request)) return new ModelAndView("redirect:/login");
+        if (auth.isModerator(request)) return new ModelAndView("redirect:/access-denied");
         return new ModelAndView("wallet/index").addObject("studentViewer", auth.isStudent(request));
     }
 
@@ -91,15 +92,15 @@ public class WalletController {
     @PostMapping(path = "/api/admin/fee-rules", consumes = MediaType.APPLICATION_JSON_VALUE)
     @ResponseStatus(HttpStatus.CREATED)
     public Created addFee(HttpServletRequest request, @RequestBody SimulatedPaymentService.FeeInput input) throws SQLException {
-        auth.requireAdmin(request, "tạo quy tắc phí mô phỏng");
-        return new Created(payments.addFee(input).toString());
+        Long actor = auth.requireAdmin(request, "tạo quy tắc phí mô phỏng");
+        return new Created(payments.addFee(actor,input).toString());
     }
 
     @DeleteMapping("/api/admin/fee-rules/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void deactivateFee(HttpServletRequest request, @PathVariable("id") String id) throws SQLException {
-        auth.requireAdmin(request, "ngừng áp dụng quy tắc phí mô phỏng");
-        payments.deactivateFee(ValidationUtil.parseId(id));
+        Long actor = auth.requireAdmin(request, "ngừng áp dụng quy tắc phí mô phỏng");
+        payments.deactivateFee(actor,ValidationUtil.parseId(id));
     }
 
     private static void noStore(HttpServletResponse response) {

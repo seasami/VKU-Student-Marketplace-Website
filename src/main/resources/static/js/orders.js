@@ -144,6 +144,16 @@ if (detail) {
         detail.querySelector("[data-order-title]").textContent = order.title;
         const orderState = styleBadge(detail.querySelector("[data-trade-status]"), order.status);
         orderState.textContent = statuses[order.status] || order.status;
+        const evidence = detail.querySelector("[data-evidence]");
+        evidence.hidden = true;
+        if (order.status === "DISPUTED") {
+            const [pending] = await request(path + "/evidence");
+            if (pending) {
+                evidence.querySelector("[data-evidence-question]").textContent = pending.question;
+                evidence.hidden = false;
+            }
+        }
+        detail.querySelector("[data-dispute]").hidden = order.status !== "AWAITING_CONFIRMATION";
         const facts = detail.querySelector("[data-trade-facts]");
         const values = [
             [order.role === "BUYER" ? "Người bán" : "Người mua", order.counterparty],
@@ -153,7 +163,9 @@ if (detail) {
         if (order.status === "PENDING_PAYMENT" && order.paymentDueAt) {
             values.push(["Hạn thanh toán", dateTime(order.paymentDueAt)]);
         }
-        if (order.status === "AWAITING_CONFIRMATION" || order.status === "COMPLETED") {
+        if (order.status === "COMPLETED" && !(result.buyerConfirmed && result.sellerConfirmed)) {
+            values.push(["Kết quả", "Hoàn tất theo quyết định của quản trị viên"]);
+        } else if (order.status === "AWAITING_CONFIRMATION" || order.status === "COMPLETED") {
             values.push(["Người mua", result.buyerConfirmed ? "Đã xác nhận" : "Chưa xác nhận"],
                 ["Người bán", result.sellerConfirmed ? "Đã xác nhận" : "Chưa xác nhận"]);
         }
@@ -163,9 +175,11 @@ if (detail) {
         if (!transferPending) issuedCode.textContent = "";
         buttons.replaceChildren(...result.actions.filter(action => action in actions && !(action === "PAY" && transferPending))
             .map(actionButton));
-        if (result.payment) {
+        if (result.payment?.status === "REFUNDED") {
+            facts.append(text("dt", "Đã hoàn chuyển khoản mô phỏng"), text("dd", money.format(result.payment.amount)));
+        } else if (result.payment) {
             const fees = [["Phí mô phỏng", money.format(result.payment.feeAmount)],
-                ["Người bán thực nhận", money.format(result.payment.sellerNetAmount)]];
+                [order.status === "COMPLETED" ? "Người bán thực nhận" : "Người bán dự kiến nhận", money.format(result.payment.sellerNetAmount)]];
             facts.append(...fees.flatMap(([label, value]) => [text("dt", label), text("dd", value)]));
         }
         if (!result.actions.includes("CANCEL")) cancel.hidden = true;
@@ -212,6 +226,8 @@ if (detail) {
         });
     }
 
+    submit(detail.querySelector("[data-evidence]"), "evidence", data => Object.fromEntries(data));
+    submit(detail.querySelector("[data-dispute] form"), "disputes", data => Object.fromEntries(data));
     submit(cancel, "actions", data => ({ action: "CANCEL", reason: data.get("reason") }));
     submit(transfer, "actions", data => ({ action: "PAY", paymentCode: data.get("paymentCode") }));
     submit(message, "messages", data => ({ body: data.get("body") }));

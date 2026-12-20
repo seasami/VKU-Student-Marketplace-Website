@@ -5,8 +5,12 @@
         <input type="password" th:id="${name}" th:name="${name}" th:autocomplete="${autocomplete}"
                th:minlength="${minimum}" maxlength="128" th:data-max-bytes="${minimum == null ? null : 72}"
                th:aria-describedby="${minimum == null ? null : name + '-help'}" required>
-        <button class="secondary password-toggle" type="button" data-password-toggle
+        <label th:if="${authPage == true}" class="password-visibility" hidden>
+            <input type="checkbox" data-show-password th:aria-controls="${name}">
+            Hiện mật khẩu
+        </label>
+        <button th:unless="${authPage == true}" class="secondary password-toggle" type="button" data-password-toggle
                 th:aria-controls="${name}" th:data-label="${label}" hidden>Hiện</button>
     </div>
-    <small class="hint" th:if="${minimum != null}" th:id="${name + '-help'}">Tối thiểu 8 ký tự, tối đa 72 byte UTF-8.</small>
+    <small class="hint" th:if="${minimum != null}" th:id="${name + '-help'}">Tối thiểu 8 ký tự</small>
 </div>

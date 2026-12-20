@@ -32,6 +32,14 @@ public class TradeController {
         this.trades = trades;
     }
 
+    public record Claim(String reason, String evidence) {}
+
+    @PostMapping("/api/marketplace/orders/{id}/disputes")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void dispute(HttpServletRequest request, @PathVariable("id") String id, @RequestBody Claim claim) throws SQLException {
+        trades.dispute(auth.requireStudentProfile(request), ValidationUtil.parseId(id), claim.reason(), claim.evidence());
+    }
+
     public record Purchase(String productId, Integer quantity, String paymentMethod) {}
     public record CreatedOrder(String id) {}
     public record Action(String action, String reason, String paymentCode) {}

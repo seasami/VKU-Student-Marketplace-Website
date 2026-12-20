@@ -56,18 +56,22 @@ function profileDate(value) {
     return [day.padStart(2, "0"), month.padStart(2, "0"), year.padStart(4, "0")].join("/");
 }
 
+export function validatePasswordLength(input) {
+    const tooLong = new TextEncoder().encode(input.value).length > Number(input.dataset.maxBytes);
+    input.setCustomValidity(tooLong ? "Mật khẩu quá dài." : "");
+}
+
+for (const input of document.querySelectorAll("[data-max-bytes]")) {
+    input.addEventListener("input", () => validatePasswordLength(input));
+    input.form?.addEventListener("reset", () => input.setCustomValidity(""));
+}
+
 if (authForm) {
     const action = authForm.dataset.auth;
     const sendCode = authForm.querySelector("[data-send-code]");
     const submit = authForm.querySelector("button[type=submit]");
     const password = authForm.querySelector("[data-max-bytes]");
     let verificationRequired = false;
-    function validatePasswordLength() {
-        const limit = Number(password.dataset.maxBytes);
-        const tooLong = new TextEncoder().encode(password.value).length > limit;
-        password.setCustomValidity(tooLong ? `Mật khẩu không được vượt quá ${limit} byte UTF-8.` : "");
-    }
-    password?.addEventListener("input", validatePasswordLength);
     if (action === "login" && new URLSearchParams(location.search).has("registered")) {
         showMessage("Đăng ký thành công. Bạn có thể đăng nhập.", false, true);
     }
@@ -114,7 +118,7 @@ if (authForm) {
     authForm.addEventListener("submit", async (event) => {
         event.preventDefault();
         if (password) {
-            validatePasswordLength();
+            validatePasswordLength(password);
             if (!password.reportValidity()) {
                 return;
             }

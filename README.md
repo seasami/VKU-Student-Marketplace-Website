@@ -19,7 +19,7 @@ Trong mysql client đăng nhập bằng market_migrate, chạy 'SOURCE database/
 
 ~~~sql
 SELECT user_id, username FROM user WHERE username IN
-('minh_anh_mau','gia_huy_mau','thao_nguyen_mau','quan_tri_mau');
+('minh_anh_mau','gia_huy_mau','thao_nguyen_mau','quan_tri_mau','mod');
 ~~~
 
 ## Database cũ
@@ -30,6 +30,12 @@ Sao lưu, tạm ngừng ghi và chọn USE marketplace. Chạy các tệp chưa 
 2. Trước khi chạy 002_order_payment_deadline.sql, chạy riêng phần SET và hai truy vấn SELECT đầu tệp. Nếu đổi hạn mặc định, đặt SET @payment_minutes = 30 với số phút tương ứng trong cùng phiên. Rà soát số đơn sẽ hết hạn ngay. Với đơn thiếu accepted_at, xác minh và bổ sung thời điểm thật trước khi tiếp tục. Migration để hạn NULL nếu thiếu mốc, máy chủ từ chối thanh toán và job bỏ qua những dòng này. Sau khi rà soát, chạy tệp 002 một lần.
 3. 003_login_attempt_limits.sql
 4. 004_google_identity.sql cho định danh Google và lịch sử đổi username.
+5. 005_administration.sql để thêm tranh chấp, kết quả phân xử, khóa có thời hạn, nhật ký và thông báo. Bản nâng cấp cần ràng buộc chk_market_order_completion của schema cũ. Chạy một lần trước khi bật phiên bản mới.
+
+6. 006_admin_notification_read.sql lưu trạng thái đọc riêng cho từng nhân sự.
+7. 007_moderator.sql bổ sung vai trò MODERATOR, phân công, xác minh tranh chấp và lịch sử xử phạt. Hồ sơ kiểm duyệt viên dùng chung các trường trong bảng admin. Quyền được kiểm tra theo user.role.
+
+Trong môi trường phát triển, seeds.sql tạo tài khoản mẫu mod với mật khẩu password123. Không sử dụng tài khoản mẫu trên hệ thống thật. Admin vào /admin/team để tạo và phân công kiểm duyệt viên. Kiểm duyệt viên đăng nhập tại /login, hoàn thiện hồ sơ nếu cần và làm việc tại /moderator.
 
 Khởi động lại sau khi hoàn tất. Job xử lý tối đa 100 đơn mỗi lượt, nghỉ 60 giây giữa hai lượt. Mã thanh toán có hiệu lực tối đa 10 phút và không kéo dài hạn đơn.
 
@@ -58,7 +64,7 @@ Dùng PowerShell 7 và MySQL cục bộ cổng 3306. Đặt DB_USER và DB_PASSW
 ./database/test.ps1 -Mysql 'C:/Program Files/MySQL/MySQL Server 8.0/bin/mysql.exe'
 ~~~
 
-Script tạo database market_test_ với hậu tố ngẫu nhiên, kiểm tra schema mới, dựng trạng thái trước migration 002, chạy migration và MockMvc, rồi xóa database tạm. Chạy riêng mvn test sẽ bỏ qua bộ tích hợp nếu DB_URL không khớp database thử nghiệm.
+Script tạo database market_test_ với hậu tố ngẫu nhiên, kiểm tra schema mới, kiểm tra nâng cấp 007 và chạy MockMvc. Nếu thiếu các migration cũ, script tạo dữ liệu hạn thanh toán tương ứng sau migration 002. Script xóa database tạm sau khi chạy. Chạy riêng mvn test sẽ bỏ qua bộ tích hợp nếu DB_URL không khớp database thử nghiệm.
 
 ## Đăng nhập Google VKU
 
@@ -74,3 +80,14 @@ Spring Security xử lý OpenID Connect. Ứng dụng kiểm tra email đã xác
 Phiên tạm có hiệu lực 15 phút. Tài khoản mới và hồ sơ được ghi cùng nhau sau khi hoàn thành biểu mẫu. Username ban đầu lấy từ phần trước @, tối đa 100 ký tự, thêm hậu tố ngẫu nhiên nếu trùng. Đổi tên tại /student-profile. Lần đầu được đổi ngay, các lần sau cách nhau ít nhất 30 ngày theo giờ MySQL. Đổi tên không thay đổi liên kết Google.
 
 Kiểm thử tự động dùng ID token mô phỏng sau bước xác thực. Đăng nhập thật cần OAuth client và tài khoản Google của trường.
+
+## Quản trị sàn
+
+Tài khoản ADMIN đã hoàn thiện hồ sơ truy cập /admin/manage. Tổng quan mặc định hiển thị 30 ngày gần nhất. Trong Báo cáo thống kê, chọn khoảng ngày (tính cả hai đầu, theo giờ MySQL), nhóm theo ngày, tháng hoặc năm rồi bấm Xem trước khi tải Excel hoặc PDF. Khối Hiện tại luôn phản ánh trạng thái toàn hệ thống. Tỷ lệ thành công lấy số đơn tạo trong kỳ đã hoàn tất chia cho tổng đơn tạo trong kỳ. GMV và phí sàn dùng ngày hoàn tất, tiền hoàn trả dùng ngày phân xử. Xếp hạng theo số lượng bán, sau đó theo giá trị giao dịch. Chỉ các kỳ có giao dịch hoàn tất mới có cột số liệu.
+
+PDF dùng Arial trên Windows hoặc DejaVu Sans trên Linux. Có thể đặt MARKETPLACE_PDF_FONT trỏ tới tệp TTF hỗ trợ tiếng Việt mà máy chủ được phép nhúng vào PDF.
+
+- Trong chi tiết đơn đang chờ xác nhận, người mua hoặc người bán mở tranh chấp bằng lý do và bằng chứng văn bản hoặc đường dẫn. Không tải tệp lên máy chủ. Giao dịch dừng xác nhận trong lúc chờ xử lý.
+- Vào Tranh chấp, xem đơn và bằng chứng. Admin có thể bác yêu cầu để tiếp tục giao dịch, hoàn tất bằng quyết định riêng, hoặc hủy. Hủy chuyển khoản ghi REFUNDED cho thanh toán mô phỏng. Hủy COD chỉ ghi kết quả đối soát ngoài hệ thống. Chỉ đánh dấu hoàn kho sau khi đã xác minh người bán nhận lại hàng. Không có chuyển tiền thật.
+- Khóa tài khoản yêu cầu lý do, với lựa chọn 1, 3, 7, 30 ngày hoặc vô thời hạn. Tác vụ mở khóa chạy mỗi phút theo lô tối đa 100 tài khoản. Thông báo khóa và gỡ tin nằm trong hộp thư thông báo của sinh viên, xem được sau khi tài khoản hoạt động trở lại. Không gửi email.
+- Nhật ký quản trị lưu các thay đổi từ khi triển khai migration 005. Báo cáo về tài khoản và các biện pháp đã áp dụng được hiển thị riêng tại Tài khoản → Chi tiết.

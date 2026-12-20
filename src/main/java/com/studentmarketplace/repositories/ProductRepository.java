@@ -113,7 +113,7 @@ public class ProductRepository {
         String sql = """
                 UPDATE product SET category_id = ?, title = ?, description = ?, price = ?,
                     stock_quantity = ?, item_condition = ?
-                WHERE product_id = ? AND seller_id = ? AND status IN ('DRAFT','ACTIVE','HIDDEN')
+                WHERE product_id = ? AND seller_id = ? AND moderation_hold=FALSE AND status IN ('DRAFT','ACTIVE','HIDDEN')
                   AND (stock_quantity = ? OR NOT EXISTS (
                       SELECT 1 FROM market_order o WHERE o.product_id = product.product_id
                       AND o.status IN ('PENDING_PAYMENT','PAID_BANK_TRANSFER','PAID_COD','AWAITING_CONFIRMATION','DISPUTED')
@@ -137,7 +137,7 @@ public class ProductRepository {
     public int updateOwnedStatus(Long id, Long sellerId, String status) throws SQLException {
         String sql = """
                 UPDATE product SET status = ?
-                WHERE product_id = ? AND seller_id = ? AND status IN ('DRAFT','ACTIVE','HIDDEN')
+                WHERE product_id = ? AND seller_id = ? AND moderation_hold=FALSE AND status IN ('DRAFT','ACTIVE','HIDDEN')
                   AND (? <> 'ACTIVE' OR stock_quantity > 0)
                   AND (? <> 'SOLD' OR NOT EXISTS (
                       SELECT 1 FROM market_order o WHERE o.product_id = product.product_id
@@ -155,11 +155,11 @@ public class ProductRepository {
         }
     }
 
-    public int moderate(Long id, String status) throws SQLException {
+    public int moderate(Connection connection, Long id, String status) throws SQLException {
         String sql = """
                 UPDATE product p JOIN category c ON c.category_id = p.category_id
                 JOIN user seller ON seller.user_id = p.seller_id
-                SET p.status = ?
+                SET p.status = ?, p.moderation_hold=FALSE
                 WHERE p.product_id = ? AND (
                     (? = 'HIDDEN' AND p.status = 'ACTIVE')
                     OR (? = 'ACTIVE' AND p.status = 'HIDDEN' AND p.stock_quantity > 0
@@ -167,8 +167,7 @@ public class ProductRepository {
                     OR (? = 'REMOVED' AND p.status IN ('DRAFT','ACTIVE','HIDDEN','SOLD'))
                 )
                 """;
-        try (Connection connection = DatabaseConnection.getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql)) {
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setString(1, status);
             statement.setLong(2, id);
             statement.setString(3, status);

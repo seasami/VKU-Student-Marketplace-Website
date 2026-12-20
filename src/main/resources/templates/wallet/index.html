@@ -9,9 +9,11 @@
     <link rel="stylesheet" href="/css/orders.css">
     <script type="module" src="/js/wallet.js"></script>
     <link rel="stylesheet" th:href="@{/css/storefront.css}">
+    <link th:if="${siteAccount != null and !siteAccount.student}" rel="stylesheet" th:href="@{/css/admin.css}">
 </head>
-<body class="storefront">
-    <header th:replace="~{layout/header :: siteHeader}"></header>
+<body th:with="adminView=${siteAccount != null and !siteAccount.student}" th:class="${adminView ? 'admin-shell' : 'storefront'}">
+    <th:block th:unless="${adminView}"><header th:replace="~{layout/header :: siteHeader}"></header></th:block>
+    <th:block th:if="${adminView}"><aside th:replace="~{admin/sidebar :: navigation('wallet')}"></aside></th:block>
     <main id="main-content" tabindex="-1" class="catalog-layout">
         <h1>Ví mô phỏng</h1>
         <p class="status" role="status">Đang tải thông tin ví…</p>
@@ -55,6 +57,6 @@
             </section>
         </div>
     </main>
-    <footer th:replace="~{layout/footer :: siteFooter}"></footer>
+    <th:block th:unless="${adminView}"><footer th:replace="~{layout/footer :: siteFooter}"></footer></th:block>
 </body>
 </html>

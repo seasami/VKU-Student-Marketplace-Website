@@ -8,33 +8,45 @@
     <link rel="stylesheet" href="/css/listings.css">
     <link rel="stylesheet" href="/css/moderation.css">
     <script type="module" src="/js/moderation.js"></script>
+    <link rel="stylesheet" href="/css/admin-review.css">
     <link rel="stylesheet" th:href="@{/css/storefront.css}">
+    <link rel="stylesheet" th:href="@{/css/admin.css}">
 </head>
-<body class="storefront">
-    <header th:replace="~{layout/header :: siteHeader}"></header>
-    <main id="main-content" tabindex="-1" class="catalog-layout admin-layout" data-admin-panel>
-        <aside class="admin-sidebar">
-            <nav class="marketplace-actions moderation-tabs" aria-label="Mục quản trị">
-                <a class="secondary" href="#reports" data-tab="reports"><svg th:replace="~{layout/icons :: icon('flag')}"></svg>Báo cáo</a>
-                <a class="secondary" href="#categories" data-tab="categories"><svg th:replace="~{layout/icons :: icon('grid')}"></svg>Danh mục</a>
-                <a class="secondary" href="#accounts" data-tab="accounts"><svg th:replace="~{layout/icons :: icon('user')}"></svg>Tài khoản</a>
-                <a class="secondary" href="#listings" data-tab="listings"><svg th:replace="~{layout/icons :: icon('tag')}"></svg>Tin đăng</a>
-            <a class="secondary" th:href="@{/marketplace/support}">Hỗ trợ</a>
-            <a class="secondary" th:href="@{/marketplace/wallet}">Ví mô phỏng</a>
-            <a class="secondary" th:href="@{/admin-profile}">Hồ sơ quản trị viên</a>
-            </nav>
-        </aside>
+<body class="admin-shell">
+    <aside th:replace="~{admin/sidebar :: navigation('dashboard')}"></aside>
+    <main id="main-content" tabindex="-1" class="admin-dashboard" data-admin-panel>
         <div class="admin-workspace">
-            <header class="admin-topbar">
-                <h1>Quản trị</h1>
-                <p id="admin-section-title" data-admin-section></p>
-            </header>
-            <div class="card moderation-toolbar">
+            <h1 id="admin-section-title" data-admin-section>Tổng quan</h1>
+            <section data-review-panel hidden>
+                <form class="card moderation-toolbar" data-period>
+                    <label>Từ ngày<input name="from" type="date" required></label>
+                    <label>Đến ngày<input name="to" type="date" required></label>
+                    <label>Nhóm theo<select name="interval">
+                        <option value="day">Ngày</option><option value="month">Tháng</option><option value="year">Năm</option>
+                    </select></label>
+                    <button>Xem</button>
+                    <a class="secondary" data-format="xlsx">Excel</a>
+                    <a class="secondary" data-format="pdf">PDF</a>
+                </form>
+                <form class="card moderation-toolbar" data-query>
+                    <label>Tìm kiếm<input type="search" name="q" maxlength="160"></label>
+                    <label>Trạng thái<select name="status"></select></label>
+                    <button>Tìm</button>
+                </form>
+                <p role="status" data-review-status></p>
+                <div data-review-output></div>
+            </section>
+            <dialog data-inspector aria-label="Chi tiết quản trị">
+                <form method="dialog"><button class="secondary">Đóng</button></form>
+                <div data-inspector-body></div>
+            </dialog>
+            <div class="card moderation-toolbar" data-basic-toolbar>
                 <label>Tìm trong mục này <input type="search" data-admin-search placeholder="Nhập mã, tên hoặc nội dung"></label>
                 <label data-report-filter>Trạng thái báo cáo
                     <select data-report-status>
                         <option value="">Tất cả</option>
                         <option value="PENDING">Chờ xử lý</option>
+                        <option value="ESCALATED">Đã chuyển Admin</option>
                         <option value="IN_PROGRESS">Đang xử lý</option>
                         <option value="RESOLVED">Đã xử lý</option>
                         <option value="DISMISSED">Bác bỏ</option>
@@ -65,7 +77,7 @@
                     <label>Email <input name="email" type="email" maxlength="254" required></label>
                     <div th:replace="~{layout/fields :: password('password', 'Mật khẩu', 'new-password', 8)}"></div>
                     <label>Vai trò
-                        <select name="role"><option value="STUDENT">Sinh viên</option><option value="ADMIN">Quản trị viên</option></select>
+                        <select name="role"><option value="STUDENT">Sinh viên</option><option value="MODERATOR">Kiểm duyệt viên</option><option value="ADMIN">Quản trị viên</option></select>
                     </label>
                     <div class="marketplace-actions">
                         <button type="submit">Tạo tài khoản</button>
@@ -76,6 +88,5 @@
             <div class="manage-list" data-admin-results></div>
         </div>
     </main>
-    <footer th:replace="~{layout/footer :: siteFooter}"></footer>
 </body>
 </html>

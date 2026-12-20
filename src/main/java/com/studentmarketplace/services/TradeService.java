@@ -1,6 +1,8 @@
 package com.studentmarketplace.services;
 
 import static com.studentmarketplace.utilities.JdbcUtil.inTransaction;
+import static com.studentmarketplace.repositories.AdminRepositorySql.audit;
+import static com.studentmarketplace.repositories.AdminRepositorySql.update;
 
 import java.math.BigDecimal;
 import java.sql.Connection;
@@ -123,7 +125,7 @@ public class TradeService {
                 .map(TradeService::ratingView).findFirst().orElse(null);
         boolean canMessage = !TERMINAL.contains(order.getStatus()) && thread.map(c -> "OPEN".equals(c.getStatus())).orElse(true);
         var actions = new ArrayList<>(actions(order, actor));
-        if (rating == null && "COMPLETED".equals(order.getStatus())) {
+        if (rating == null && "COMPLETED".equals(order.getStatus()) && !reviews.hasReviewed(id, actor)) {
             actions.add("REVIEW");
         }
         return new Detail(view(row, actor), events, chat, rating, receivedRating, canMessage, actions,
@@ -136,6 +138,80 @@ public class TradeService {
             MarketOrder order = lockForParty(connection, id, buyer);
             if (!buyer.equals(order.getBuyerId())) throw new SecurityException("Chỉ người mua được tạo mã.");
             return payments.issue(connection, order);
+        });
+    }
+
+    public record Decision(String disputeId, String action, String note, Boolean returned) {}
+
+    public void dispute(Long actor, Long id, String reason, String evidence) throws SQLException {
+        ValidationUtil.requireText(reason, "Lý do tranh chấp", 500);
+        ValidationUtil.requireText(evidence, "Bằng chứng", 4000);
+        inTransaction(c -> {
+            lockForParty(c, id, actor);
+            requireChanged(update(c, """
+                    UPDATE market_order SET status='DISPUTED'
+                    WHERE order_id=? AND status='AWAITING_CONFIRMATION' AND paid_at IS NOT NULL
+                    """, id));
+            update(c, "INSERT INTO order_dispute(order_id,opened_by,reason,evidence) VALUES (?,?,?,?)",
+                    id,actor,reason.strip(),evidence.strip());
+            record(c,id,actor,"AWAITING_CONFIRMATION","DISPUTED",reason.strip());
+            return null;
+        });
+    }
+
+    public void resolve(Long admin, Long id, Decision input) throws SQLException {
+        ValidationUtil.requireText(input.note(), "Kết quả phân xử", 450);
+        boolean returned = Boolean.TRUE.equals(input.returned());
+        Long disputeId = ValidationUtil.parseId(input.disputeId());
+        ValidationUtil.oneOf(input.action(), "Quyết định", "REFUND", "COD_RETURN", "DISMISS", "COMPLETE");
+        inTransaction(c -> {
+            MarketOrder order = orders.lockOrder(c,id).orElseThrow(OrderNotFoundException::new);
+            if (!"DISPUTED".equals(order.getStatus())) throw new IllegalStateException("Đơn không còn tranh chấp.");
+            boolean refund = "REFUND".equals(input.action());
+            boolean cancel = refund || "COD_RETURN".equals(input.action());
+            if (cancel && refund != "BANK_TRANSFER".equals(order.getPaymentMethod())) {
+                throw new IllegalArgumentException("Phương thức hoàn trả không phù hợp.");
+            }
+            if (!cancel && returned) throw new IllegalArgumentException("Chỉ hoàn kho khi hủy giao dịch.");
+            requireChanged(update(c, """
+                    UPDATE order_dispute SET decision=?,decided_by=?,resolution=?,returned=?,decided_at=NOW()
+                    WHERE order_id=? AND dispute_id=? AND decision IS NULL
+                    """,input.action(),admin,input.note(),returned,id,disputeId));
+            String next;
+            if (cancel) {
+                if (refund) requireChanged(update(c, """
+                        UPDATE payment_detail SET status='REFUNDED' WHERE order_id=? AND status='PAID'
+                        """,id));
+                if (returned) update(c, """
+                        UPDATE product p JOIN market_order o USING(product_id)
+                        SET p.stock_quantity=p.stock_quantity+o.quantity
+                        WHERE o.order_id=? AND o.stock_reserved_on_accept=TRUE
+                        """,id);
+                next = "CANCELLED";
+                requireChanged(update(c, """
+                        UPDATE market_order SET status='CANCELLED',cancelled_at=NOW(),cancel_reason=? WHERE order_id=?
+                        """,input.note(),id));
+            } else if ("COMPLETE".equals(input.action())) {
+                next = "COMPLETED";
+                requireChanged(update(c, """
+                        UPDATE market_order SET status='COMPLETED',completed_at=NOW(),
+                        completed_by_admin=? WHERE order_id=?
+                        """,admin,id));
+                wallet.creditCompletedOrder(c,order);
+            } else {
+                next = "AWAITING_CONFIRMATION";
+                requireChanged(update(c,"UPDATE market_order SET status='AWAITING_CONFIRMATION' WHERE order_id=?",id));
+            }
+            String outcome = switch (input.action()) {
+                case "REFUND" -> "Hoàn chuyển khoản mô phỏng";
+                case "COD_RETURN" -> "Đối soát COD ngoài hệ thống";
+                case "COMPLETE" -> "Quản trị viên phân xử hoàn tất";
+                default -> "Bác tranh chấp";
+            };
+            String note = outcome + " · " + input.note();
+            record(c,id,admin,"DISPUTED",next,note);
+            audit(c,admin,"DISPUTE_" + input.action(),id,"#" + disputeId + " · " + note + (returned ? " · Đã nhận lại hàng" : ""));
+            return null;
         });
     }
 

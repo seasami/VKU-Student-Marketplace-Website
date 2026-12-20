@@ -38,7 +38,6 @@ public class ModerationController {
     }
 
     public record Id(String id) {}
-    public record StatusChange(String status) {}
     public record Resolution(String status, String note) {}
 
     @GetMapping(path = "/marketplace/report", produces = MediaType.TEXT_HTML_VALUE)
@@ -48,7 +47,7 @@ public class ModerationController {
         return new ModelAndView("listings/report").addObject("studentViewer", auth.isStudent(request));
     }
 
-    @GetMapping(path = "/admin/manage", produces = MediaType.TEXT_HTML_VALUE)
+    @GetMapping(path = {"/admin", "/admin/manage"}, produces = MediaType.TEXT_HTML_VALUE)
     public ModelAndView adminPage(HttpServletRequest request, HttpServletResponse response) throws SQLException {
         noStore(response);
         return new ModelAndView(auth.isAdmin(request) ? "admin/manage" : "redirect:/access-denied");
@@ -113,8 +112,8 @@ public class ModerationController {
     @PutMapping(path = "/api/admin/accounts/{id}/status", consumes = MediaType.APPLICATION_JSON_VALUE)
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void accountStatus(HttpServletRequest request, @PathVariable("id") String id,
-                              @RequestBody StatusChange input) throws SQLException {
-        admin.accountStatus(request, ValidationUtil.parseId(id), input.status());
+                              @RequestBody AdministrationService.StatusChange input) throws SQLException {
+        admin.accountStatus(request, ValidationUtil.parseId(id), input);
     }
 
     @DeleteMapping("/api/admin/accounts/{id}")
@@ -132,8 +131,8 @@ public class ModerationController {
     @PutMapping(path = "/api/admin/listings/{id}/status", consumes = MediaType.APPLICATION_JSON_VALUE)
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void listingStatus(HttpServletRequest request, @PathVariable("id") String id,
-                              @RequestBody StatusChange input) throws SQLException {
-        admin.moderateListing(request, ValidationUtil.parseId(id), input.status());
+                              @RequestBody AdministrationService.StatusChange input) throws SQLException {
+        admin.moderateListing(request, ValidationUtil.parseId(id), input);
     }
 
     private static void noStore(HttpServletResponse response) {

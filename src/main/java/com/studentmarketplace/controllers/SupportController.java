@@ -47,7 +47,7 @@ public class SupportController {
                                                @RequestParam(name = "status", required = false) String status) throws SQLException {
         noStore(response);
         Long actor = auth.requireProfileCompleted(request);
-        return support.list(actor, auth.isAdmin(request), status);
+        return support.list(actor, auth.isStaff(request), status);
     }
 
     @PostMapping(path = "/api/marketplace/support", consumes = MediaType.APPLICATION_JSON_VALUE)
@@ -61,7 +61,7 @@ public class SupportController {
                                         @PathVariable("id") String id) throws SQLException {
         noStore(response);
         Long actor = auth.requireProfileCompleted(request);
-        return support.detail(actor, auth.isAdmin(request), ValidationUtil.parseId(id));
+        return support.detail(actor, auth.isStaff(request), ValidationUtil.parseId(id));
     }
 
     @PostMapping(path = "/api/marketplace/support/{id}/messages", consumes = MediaType.APPLICATION_JSON_VALUE)
@@ -69,13 +69,13 @@ public class SupportController {
     public void reply(HttpServletRequest request, @PathVariable("id") String id, @RequestBody MessageInput input)
             throws SQLException {
         Long actor = auth.requireProfileCompleted(request);
-        support.reply(actor, auth.isAdmin(request), ValidationUtil.parseId(id), input.body());
+        support.reply(actor, auth.isStaff(request), ValidationUtil.parseId(id), input.body());
     }
 
     @PostMapping(path = "/api/admin/support/{id}/actions", consumes = MediaType.APPLICATION_JSON_VALUE)
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void act(HttpServletRequest request, @PathVariable("id") String id, @RequestBody Action input) throws SQLException {
-        Long admin = auth.requireAdmin(request, "xử lý phiếu hỗ trợ");
+        Long admin = auth.requireStaff(request);
         support.act(admin, ValidationUtil.parseId(id), input.action(), input.note());
     }
 

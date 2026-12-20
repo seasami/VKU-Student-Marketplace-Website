@@ -1,0 +1,19 @@
+.work [data-rows], .work [data-summary], .work [data-recent], .work [data-fields] { display: grid; gap: .9rem; min-width: 0; }
+.work [data-recent]:not(:empty), .work [data-summary]:not(:empty) { margin-block: 1.4rem; }
+.work h2 { font-size: 1.1rem; margin: 0; }
+.work p { margin: .4rem 0; white-space: pre-line; overflow-wrap: anywhere; }
+.work [role="status"] { margin: 1rem 0; color: #526176; }
+.work [role="alert"] { color: #a22b32; }
+.work-controls { display: flex; flex-wrap: wrap; align-items: end; gap: .6rem; }
+.work-controls label { flex: 1 1 14rem; max-width: 30rem; }
+.work .card { overflow-wrap: anywhere; }
+.work .card .work-controls:not(:empty), .work dialog .work-controls { margin-top: 1rem; }
+.work .card small { color: #526176; font-size: .85rem; }
+.work .card.urgent { border-left: .25rem solid #ae462c; }
+.work dialog { border: 1px solid var(--border); border-radius: .6rem; padding: 1.5rem; color: inherit; width: min(29rem, 94vw); }
+.work dialog::backdrop { background: #10233870; }
+.work dialog textarea { min-height: 7rem; }
+.work dialog h2 { margin-bottom: 1rem; }
+.work .admin-summary strong { font-size: 1.5rem; }
+.work .summary-link { display: block; text-decoration: none; }
+.work .summary-link:hover { text-decoration: underline; }

@@ -21,6 +21,7 @@ import com.studentmarketplace.utilities.ValidationUtil;
 public class AuthService {
     private static final String LOGIN_SESSION = AuthService.class.getName() + ".loginSession";
     private static final String STUDENT = "STUDENT";
+    private static final String MODERATOR = "MODERATOR";
     private static final String ADMIN = "ADMIN";
     private static final String ACTIVE = "ACTIVE";
 
@@ -33,7 +34,7 @@ public class AuthService {
     private record LoginSession(Long userId, long version) implements Serializable {}
     public record SessionProfile(String role, boolean completed) {}
 
-    public record HeaderAccount(Long userId, String username, boolean student, boolean passwordEnabled) {}
+    public record HeaderAccount(Long userId, String username, boolean student, boolean moderator, boolean passwordEnabled) {}
 
     private static class ProfileIncompleteException extends IllegalStateException {
         ProfileIncompleteException(String message) {
@@ -100,7 +101,7 @@ public class AuthService {
 
     public LoginOutcome login(HttpServletRequest request, String username, String password) throws SQLException {
         Optional<User> account = userRepository.findByUsername(username)
-                .filter(user -> mode.localStudents() || ADMIN.equals(user.getRole()));
+                .filter(user -> mode.localStudents() || staff(user));
         var check = attempts.verify(request.getRemoteAddr(), account.orElse(null), password);
         if (!check.valid()) return new LoginOutcome(LoginResult.INVALID_CREDENTIALS, check.retryAfter());
         if (account.get().getRole() == null) {
@@ -143,6 +144,25 @@ public class AuthService {
         return findActiveSessionUser(request).filter(user -> STUDENT.equals(user.getRole())).isPresent();
     }
 
+    private static boolean staff(User user) {
+        return ADMIN.equals(user.getRole()) || MODERATOR.equals(user.getRole());
+    }
+
+    public boolean isModerator(HttpServletRequest request) throws SQLException {
+        return findActiveSessionUser(request).filter(user -> MODERATOR.equals(user.getRole())).isPresent();
+    }
+
+    public boolean isStaff(HttpServletRequest request) throws SQLException {
+        return findActiveSessionUser(request).filter(AuthService::staff).isPresent();
+    }
+
+    public Long requireStaff(HttpServletRequest request) throws SQLException {
+        User user = requireActiveAccount(request);
+        if (!staff(user)) throw new SecurityException("Chỉ nhân sự kiểm duyệt được thực hiện thao tác này.");
+        requireProfileCompleted(user);
+        return user.getUserId();
+    }
+
     public boolean isAdmin(HttpServletRequest request) throws SQLException {
         return findActiveSessionUser(request).filter(user -> ADMIN.equals(user.getRole())).isPresent();
     }
@@ -180,11 +200,11 @@ public class AuthService {
     public Optional<HeaderAccount> getHeaderAccount(HttpServletRequest request) throws SQLException {
         return findActiveSessionUser(request)
                 .map(user -> new HeaderAccount(user.getUserId(), user.getUsername(), STUDENT.equals(user.getRole()),
-                        passwordEnabled(user)));
+                        MODERATOR.equals(user.getRole()), passwordEnabled(user)));
     }
 
     private boolean passwordEnabled(User user) {
-        return ADMIN.equals(user.getRole()) || (mode.localStudents() && !"!google".equals(user.getPasswordHash()));
+        return staff(user) || (mode.localStudents() && !"!google".equals(user.getPasswordHash()));
     }
 
     public boolean canChangePassword(HttpServletRequest request) throws SQLException {
@@ -241,7 +261,7 @@ public class AuthService {
             addMissing(missing, profile.getFaculty(), "khoa");
             addMissing(missing, profile.getMajor(), "ngành học");
             addMissing(missing, profile.getPhone(), "số điện thoại");
-        } else if (ADMIN.equals(user.getRole())) {
+        } else if (staff(user)) {
             Admin profile = adminRepository.findById(user.getUserId())
                     .orElseThrow(() -> new ProfileIncompleteException("Tài khoản của bạn chưa có hồ sơ quản trị viên. Hãy cập nhật hồ sơ của mình."));
             addMissing(missing, profile.getFullName(), "họ tên");

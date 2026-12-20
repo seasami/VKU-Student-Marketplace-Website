@@ -29,7 +29,7 @@ public class PasswordUtil {
 
     static void requireBcryptLength(String password) {
         if (exceedsBcryptLimit(password)) {
-            throw new IllegalArgumentException("Mật khẩu không được vượt quá " + MAX_PASSWORD_BYTES + " byte UTF-8.");
+            throw new IllegalArgumentException("Mật khẩu quá dài.");
         }
     }
 

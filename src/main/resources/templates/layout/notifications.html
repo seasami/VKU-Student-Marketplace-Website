@@ -1,5 +1,5 @@
 <details class="notification-menu" data-notification-menu xmlns:th="http://www.thymeleaf.org"
-         th:fragment="inbox" th:data-api="@{/api/marketplace/notifications}">
+         th:fragment="inbox(api)" th:data-api="${api}">
     <summary class="notification-toggle" aria-label="Thông báo" title="Thông báo">
         <svg class="icon" aria-hidden="true" focusable="false">
             <use th:href="@{/images/icons.svg(v=2)} + '#bell'"></use>

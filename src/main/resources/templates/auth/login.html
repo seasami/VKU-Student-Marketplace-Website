@@ -8,7 +8,7 @@
     <script type="module" src="/js/marketplace.js"></script>
     <link rel="stylesheet" th:href="@{/css/storefront.css}">
 </head>
-<body class="storefront">
+<body class="storefront" th:with="authPage=true">
     <header th:replace="~{layout/header :: siteHeader}"></header>
     <main id="main-content" tabindex="-1" class="auth-layout">
         <section class="auth-panel" aria-labelledby="login-title">
@@ -16,7 +16,7 @@
             <p th:if="${param.googleError != null}" role="alert">Không thể đăng nhập. Hãy dùng tài khoản Google VKU đã xác minh.</p>
             <a th:if="${googleEnabled}" class="google-signin" href="/oauth2/authorization/google">Tiếp tục với Google VKU</a>
             <p th:if="${linkEmail != null}">Nhập mật khẩu tài khoản hiện tại để liên kết với <strong th:text="${linkEmail}"></strong>.</p>
-            <p th:if="${adminOnly and linkEmail == null}">Đăng nhập dành cho quản trị viên</p>
+            <p th:if="${adminOnly and linkEmail == null}">Đăng nhập dành cho quản trị viên và kiểm duyệt viên</p>
             <p class="status" role="status" aria-live="polite" hidden></p>
             <form method="post" data-auth="login">
                 <input th:if="${linkEmail != null}" type="hidden" name="linkGoogle" value="true">

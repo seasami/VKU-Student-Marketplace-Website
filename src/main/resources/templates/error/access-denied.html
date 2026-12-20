@@ -7,9 +7,9 @@
     <link rel="stylesheet" href="/css/marketplace.css">
     <link rel="stylesheet" th:href="@{/css/storefront.css}">
 </head>
-<body class="storefront">
+<body class="storefront" th:with="authPage=true">
     <header th:replace="~{layout/header :: siteHeader}"></header>
-    <main id="main-content" tabindex="-1" class="profile-layout">
+    <main id="main-content" tabindex="-1" class="access-denied-layout">
         <section class="card" aria-labelledby="denied-title">
             <h1 id="denied-title">Bạn không có quyền thực hiện chức năng này</h1>
             <p class="footnote"><a href="/login">Về trang đăng nhập</a></p>

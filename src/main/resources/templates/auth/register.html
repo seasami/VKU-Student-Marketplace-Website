@@ -8,7 +8,7 @@
     <script type="module" src="/js/marketplace.js"></script>
     <link rel="stylesheet" th:href="@{/css/storefront.css}">
 </head>
-<body class="storefront">
+<body class="storefront" th:with="authPage=true">
     <header th:replace="~{layout/header :: siteHeader}"></header>
     <main id="main-content" tabindex="-1" class="auth-layout">
         <section class="auth-panel" aria-labelledby="register-title">

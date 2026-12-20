@@ -97,7 +97,7 @@ public class AdminRepository {
     public boolean createDefaultProfile(Connection connection, Long userId) throws SQLException {
         String sql = """
                 INSERT INTO admin (user_id, gender)
-                SELECT user_id, NULL FROM user WHERE user_id = ? AND role = 'ADMIN'
+                SELECT user_id, NULL FROM user WHERE user_id = ? AND role IN ('ADMIN','MODERATOR')
                 """;
         try (PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setLong(1, userId);

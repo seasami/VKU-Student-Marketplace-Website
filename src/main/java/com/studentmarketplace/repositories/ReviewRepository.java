@@ -13,7 +13,7 @@ import com.studentmarketplace.utilities.JdbcUtil;
 
 public class ReviewRepository {
     public Optional<Review> findById(Long reviewId) throws SQLException {
-        String sql = "SELECT * FROM review WHERE review_id = ?";
+        String sql = "SELECT * FROM review WHERE hidden=FALSE AND review_id = ?";
         try (Connection connection = DatabaseConnection.getConnection();
              PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setLong(1, reviewId);
@@ -27,7 +27,7 @@ public class ReviewRepository {
     }
 
     public List<Review> findByOrderId(Long orderId) throws SQLException {
-        String sql = "SELECT * FROM review WHERE order_id = ?";
+        String sql = "SELECT * FROM review WHERE hidden=FALSE AND order_id = ?";
         List<Review> reviews = new ArrayList<>();
         try (Connection connection = DatabaseConnection.getConnection();
              PreparedStatement statement = connection.prepareStatement(sql)) {
@@ -42,7 +42,7 @@ public class ReviewRepository {
     }
 
     public List<Review> findByReviewerId(Long reviewerId) throws SQLException {
-        String sql = "SELECT * FROM review WHERE reviewer_id = ?";
+        String sql = "SELECT * FROM review WHERE hidden=FALSE AND reviewer_id = ?";
         List<Review> reviews = new ArrayList<>();
         try (Connection connection = DatabaseConnection.getConnection();
              PreparedStatement statement = connection.prepareStatement(sql)) {
@@ -57,7 +57,7 @@ public class ReviewRepository {
     }
 
     public List<Review> findByRevieweeId(Long revieweeId) throws SQLException {
-        String sql = "SELECT * FROM review WHERE reviewee_id = ?";
+        String sql = "SELECT * FROM review WHERE hidden=FALSE AND reviewee_id = ?";
         List<Review> reviews = new ArrayList<>();
         try (Connection connection = DatabaseConnection.getConnection();
              PreparedStatement statement = connection.prepareStatement(sql)) {
@@ -72,7 +72,7 @@ public class ReviewRepository {
     }
 
     public Optional<Review> findByOrderIdAndReviewerId(Long orderId, Long reviewerId) throws SQLException {
-        String sql = "SELECT * FROM review WHERE order_id = ? AND reviewer_id = ?";
+        String sql = "SELECT * FROM review WHERE hidden=FALSE AND order_id = ? AND reviewer_id = ?";
         try (Connection connection = DatabaseConnection.getConnection();
              PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setLong(1, orderId);
@@ -84,6 +84,17 @@ public class ReviewRepository {
             }
         }
         return Optional.empty();
+    }
+
+    public boolean hasReviewed(Long orderId, Long reviewerId) throws SQLException {
+        try (var c = DatabaseConnection.getConnection();
+             var query = c.prepareStatement("SELECT 1 FROM review WHERE order_id=? AND reviewer_id=?")) {
+            query.setLong(1, orderId);
+            query.setLong(2, reviewerId);
+            try (var result = query.executeQuery()) {
+                return result.next();
+            }
+        }
     }
 
     public Long insert(Review review) throws SQLException {

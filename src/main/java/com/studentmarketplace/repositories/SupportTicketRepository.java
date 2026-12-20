@@ -99,13 +99,12 @@ public class SupportTicketRepository {
         }
     }
 
-    public int assignAdmin(Long ticketId, Long adminId) throws SQLException {
+    public int assignAdmin(Connection connection, Long ticketId, Long adminId) throws SQLException {
         String sql = """
-                UPDATE support_ticket SET assigned_admin_id = ?, status = 'IN_PROGRESS'
+                UPDATE support_ticket SET assigned_admin_id = ?, assigned_at=NOW(), status = 'IN_PROGRESS'
                 WHERE ticket_id = ? AND status IN ('OPEN', 'IN_PROGRESS') AND assigned_admin_id IS NULL
                 """;
-        try (Connection connection = DatabaseConnection.getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql)) {
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setLong(1, adminId);
             statement.setLong(2, ticketId);
             return statement.executeUpdate();
@@ -122,13 +121,12 @@ public class SupportTicketRepository {
         }
     }
 
-    public int resolve(Long ticketId, Long adminId, String resolutionNote) throws SQLException {
+    public int resolve(Connection connection, Long ticketId, Long adminId, String resolutionNote) throws SQLException {
         String sql = """
                 UPDATE support_ticket SET status = 'RESOLVED', resolution_note = ?, resolved_at = CURRENT_TIMESTAMP
                 WHERE ticket_id = ? AND assigned_admin_id = ? AND status = 'IN_PROGRESS'
                 """;
-        try (Connection connection = DatabaseConnection.getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql)) {
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
             JdbcUtil.setNullableString(statement, 1, resolutionNote);
             statement.setLong(2, ticketId);
             statement.setLong(3, adminId);
@@ -136,10 +134,9 @@ public class SupportTicketRepository {
         }
     }
 
-    public int close(Long ticketId, Long adminId) throws SQLException {
+    public int close(Connection connection, Long ticketId, Long adminId) throws SQLException {
         String sql = "UPDATE support_ticket SET status = 'CLOSED' WHERE ticket_id = ? AND assigned_admin_id = ? AND status = 'RESOLVED'";
-        try (Connection connection = DatabaseConnection.getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql)) {
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setLong(1, ticketId);
             statement.setLong(2, adminId);
             return statement.executeUpdate();

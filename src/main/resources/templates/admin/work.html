@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="vi" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Kiểm duyệt · VKU Marketplace</title>
+    <link rel="stylesheet" href="/css/marketplace.css">
+    <link rel="stylesheet" href="/css/storefront.css">
+    <link rel="stylesheet" href="/css/admin-review.css">
+    <link rel="stylesheet" href="/css/admin.css">
+    <link rel="stylesheet" href="/css/moderator.css">
+    <script type="module" src="/js/moderator.js"></script>
+</head>
+<body class="admin-shell">
+    <aside th:replace="~{admin/sidebar :: navigation('work')}"></aside>
+    <main id="main-content" tabindex="-1" th:data-actor="${siteAccount.userId}" th:data-moderator="${siteAccount.moderator}" class="work">
+        <h1></h1>
+        <div data-summary></div>
+        <div class="work-controls">
+            <label>Tìm kiếm<input type="search" placeholder="Mã, tên hoặc nội dung"></label>
+            <button type="button" class="secondary" data-refresh>Làm mới</button>
+            <a class="secondary" data-manage href="/admin#accounts" hidden>Quản lý tài khoản</a>
+            <button type="button" data-create hidden>Tạo kiểm duyệt viên</button>
+        </div>
+        <p role="status" data-status></p>
+        <div data-rows></div>
+        <div data-recent></div>
+        <dialog>
+            <form>
+                <h2></h2>
+                <div data-fields></div>
+                <p role="alert"></p>
+                <div class="work-controls">
+                    <button type="submit">Xác nhận</button>
+                    <button type="button" class="secondary" data-close>Hủy</button>
+                </div>
+            </form>
+        </dialog>
+    </main>
+</body>
+</html>

@@ -85,11 +85,10 @@ public class PlatformFeeRuleRepository {
         return findActiveAt(LocalDateTime.now());
     }
 
-    public Long insert(PlatformFeeRule rule) throws SQLException {
+    public Long insert(Connection connection, PlatformFeeRule rule) throws SQLException {
         String sql = "INSERT INTO platform_fee_rule "
                 + "(fee_rate, effective_from, effective_to, is_active) VALUES (?, ?, ?, ?)";
-        try (Connection connection = DatabaseConnection.getConnection();
-             PreparedStatement statement = connection.prepareStatement(
+        try (PreparedStatement statement = connection.prepareStatement(
                      sql, PreparedStatement.RETURN_GENERATED_KEYS)) {
             statement.setBigDecimal(1, rule.getFeeRate());
             statement.setObject(2, rule.getEffectiveFrom());
@@ -123,11 +122,10 @@ public class PlatformFeeRuleRepository {
         }
     }
 
-    public int deactivate(Long feeRuleId) throws SQLException {
+    public int deactivate(Connection connection, Long feeRuleId) throws SQLException {
         String sql = "UPDATE platform_fee_rule SET is_active = FALSE "
                 + "WHERE fee_rule_id = ? AND is_active = TRUE";
-        try (Connection connection = DatabaseConnection.getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql)) {
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setLong(1, feeRuleId);
             return statement.executeUpdate();
         }

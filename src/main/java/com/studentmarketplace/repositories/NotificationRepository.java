@@ -43,6 +43,9 @@ public class NotificationRepository {
                 SELECT 'ORDER', h.history_id, h.order_id, p.title, h.new_status, h.created_at,
                        r.history_id IS NULL
             """ + ORDER_EVENTS + """
+                UNION ALL
+                SELECT 'NOTICE',n.notice_id,n.user_id,n.reason,n.title,n.created_at,n.read_at IS NULL
+                FROM moderation_notice n JOIN viewer v ON v.user_id=n.user_id
             )
             SELECT events.*, SUM(unread) OVER () AS unread_count
             FROM events
@@ -80,8 +83,20 @@ public class NotificationRepository {
         }
     }
 
+    public void markNoticeRead(Long actor, Long id) throws SQLException {
+        try (var c = DatabaseConnection.getConnection()) {
+            markNotice(c,actor,id);
+        }
+    }
+
+    private void markNotice(Connection c, Long actor, Long id) throws SQLException {
+        AdminRepositorySql.update(c,"UPDATE moderation_notice SET read_at=NOW() WHERE user_id=? AND read_at IS NULL AND (? IS NULL OR notice_id=?)",
+                actor,id,id);
+    }
+
     public void markAllRead(Long actor) throws SQLException {
         JdbcUtil.inTransaction(connection -> {
+            markNotice(connection, actor, null);
             markMessagesRead(connection, actor, null);
             markOrdersRead(connection, actor, null);
             return null;

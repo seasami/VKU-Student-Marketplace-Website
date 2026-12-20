@@ -217,4 +217,237 @@ class MarketplaceTest {
                 .contentType("application/json").content("{\"rate\":0.02,\"effectiveFrom\":\"2030-01-01T00:00:00\"}"))
                 .andExpect(status().isCreated());
     }
+    @Autowired AdministrationService management;
+    @Autowired NotificationService notifications;
+
+    long adminLogin() throws Exception {
+        session = new MockHttpSession();
+        loadToken();
+        login("quan_tri_mau","ChoSinhVien2026!").andExpect(status().isOk())
+                .andExpect(jsonPath("$.nextPage").value("/admin"));
+        return number("SELECT user_id FROM user WHERE username='quan_tri_mau'");
+    }
+
+    org.springframework.test.web.servlet.ResultActions change(String endpoint, String json) throws Exception {
+        return mvc.perform(put("/api/admin/" + endpoint).session(session).header("X-CSRF-TOKEN",token)
+                .contentType("application/json").content(json));
+    }
+
+    long claim(long id) throws Exception {
+        trades.dispute(buyer,id,"Thiếu hàng","Đã nhận một món thay vì hai.");
+        return number("SELECT dispute_id FROM order_dispute WHERE decision IS NULL AND order_id=" + id);
+    }
+
+    @Test @Order(8) void disputesAndLedger() throws Exception {
+        long admin = adminLogin();
+        long id = reserve();
+        assertThrows(IllegalStateException.class, () -> claim(id));
+        trades.act(buyer,id,"PAY",null,trades.issuePaymentCode(buyer,id).code());
+        long first = claim(id);
+        assertThrows(IllegalStateException.class, () -> trades.act(seller,id,"CONFIRM",null,null));
+        trades.resolve(admin,id,new TradeService.Decision(""+first,"DISMISS","Tiếp tục",false));
+        long dispute = claim(id);
+        assertThrows(IllegalStateException.class, () ->
+                trades.resolve(admin,id,new TradeService.Decision(""+first,"COMPLETE","Cũ",false)));
+        var refund = new TradeService.Decision(""+dispute,"REFUND","Nhận lại đủ hàng",true);
+        execute("CREATE TRIGGER fail_audit BEFORE INSERT ON admin_audit FOR EACH ROW SIGNAL SQLSTATE '45000'");
+        try {
+            assertThrows(SQLException.class, () -> trades.resolve(admin,id,refund));
+            assertEquals(8,stock());
+            assertEquals(1,number("SELECT status='PAID' FROM payment_detail WHERE order_id=" + id));
+        } finally { execute("DROP TRIGGER fail_audit"); }
+        var gate = new CyclicBarrier(2);
+        Callable<Boolean> decide = () -> {
+            gate.await();
+            try {
+                trades.resolve(admin,id,refund);
+                return true;
+            } catch (IllegalStateException conflict) { return false; }
+        };
+        try (var pool = Executors.newVirtualThreadPerTaskExecutor()) {
+            var a = pool.submit(decide);
+            var b = pool.submit(decide);
+            assertNotEquals(a.get(),b.get());
+        }
+        assertEquals(10,stock());
+        assertEquals(1,number("SELECT status='REFUNDED' FROM payment_detail WHERE order_id=" + id));
+        assertEquals(0,number("SELECT COUNT(*) FROM wallet_transaction WHERE order_id=" + id));
+        long completed = reserve();
+        trades.act(buyer,completed,"PAY",null,trades.issuePaymentCode(buyer,completed).code());
+        long open = claim(completed);
+        mvc.perform(post("/api/admin/orders/" + completed + "/decision").session(session).header("X-CSRF-TOKEN",token)
+                .contentType("application/json").content("""
+                        {"disputeId":"%d","action":"COMPLETE","note":"Đủ bằng chứng"}
+                        """.formatted(open))).andExpect(result -> assertEquals(204, result.getResponse().getStatus(),
+                        result.getResponse().getContentAsString()));
+        assertEquals(1,number("SELECT COUNT(*) FROM wallet_transaction WHERE transaction_type='SALE_CREDIT' AND order_id=" + completed));
+        assertEquals(1,number("SELECT completed_by_admin IS NOT NULL AND buyer_confirmed_at IS NULL FROM market_order WHERE order_id=" + completed));
+        assertThrows(IllegalStateException.class, () -> claim(completed));
+        long cod = trades.create(buyer,product,2,"COD");
+        trades.act(seller,cod,"ACCEPT",null,null);
+        trades.act(buyer,cod,"PAY",null,null);
+        String cash = Long.toString(claim(cod));
+        assertThrows(IllegalArgumentException.class, () ->
+                trades.resolve(admin,cod,new TradeService.Decision(cash,"REFUND","Sai phương thức",false)));
+        trades.resolve(admin,cod,new TradeService.Decision(cash,"COD_RETURN","Đối soát riêng",false));
+        assertEquals(6,stock());
+        assertEquals(0,number("SELECT COUNT(*) FROM payment_detail WHERE order_id=" + cod));
+    }
+
+    @Test @Order(9) void moderationAndUnlock() throws Exception {
+        long admin = adminLogin();
+        String lock = """
+                {"status":"LOCKED","reason":"Tạm khóa để kiểm tra","days":3}
+                """;
+        change("accounts/" + admin + "/status",lock).andExpect(status().isBadRequest());
+        String endpoint = "accounts/" + seller + "/status";
+        change(endpoint,"{\"status\":\"LOCKED\"}").andExpect(status().isBadRequest());
+        change(endpoint,lock).andExpect(status().isNoContent());
+        assertEquals(1,number("SELECT status='LOCKED' AND locked_until>NOW() FROM user WHERE user_id=" + seller));
+        execute("UPDATE user SET locked_until=NOW() WHERE user_id=" + seller);
+        management.unlockExpired();
+        assertEquals(1,number("SELECT status='ACTIVE' AND locked_until IS NULL FROM user WHERE user_id=" + seller));
+        change("listings/" + product + "/status","{\"status\":\"REMOVED\"}").andExpect(status().isBadRequest());
+        change("listings/" + product + "/status","{\"status\":\"REMOVED\",\"reason\":\"Vi phạm\"}").andExpect(status().isNoContent());
+        var notices = notifications.list(seller).items().stream().filter(i -> i.kind().equals("NOTICE")).toList();
+        assertEquals(2,notices.size());
+        notifications.markRead(seller,"NOTICE",Long.valueOf(notices.getFirst().id()));
+        assertEquals(1,number("SELECT COUNT(*) FROM moderation_notice WHERE read_at IS NOT NULL AND user_id=" + seller));
+        change(endpoint,"{\"status\":\"LOCKED\",\"reason\":\"Khóa lâu dài\"}").andExpect(status().isNoContent());
+        assertEquals(1,number("SELECT locked_until IS NULL FROM user WHERE user_id=" + seller));
+        change(endpoint,"{\"status\":\"ACTIVE\"}").andExpect(status().isNoContent());
+    }
+
+    @Test @Order(10) void adminViewsAndExports() throws Exception {
+        String stats = "/api/admin/statistics?from=2024-01-01&to=2033-12-31&interval=month";
+        loadToken();
+        login("gia_huy_mau","ChoSinhVien2026!").andExpect(status().isOk());
+        mvc.perform(get(stats).session(session)).andExpect(status().isForbidden());
+        mvc.perform(get("/admin").session(session)).andExpect(redirectedUrl("/access-denied"));
+        adminLogin();
+        String dashboard = mvc.perform(get("/admin").session(session)).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        assertTrue(dashboard.contains("data-admin-panel"));
+        assertTrue(dashboard.contains("data-logout"));
+        assertFalse(dashboard.contains("store-search"));
+        mvc.perform(get("/admin/manage").session(session)).andExpect(status().isOk());
+        long id = number("SELECT MAX(order_id) FROM market_order");
+        for (String path : new String[]{"audit","disputes","orders?q="+id,"orders/"+id,"accounts/"+seller}) {
+            mvc.perform(get("/api/admin/"+path).session(session)).andExpect(status().isOk());
+        }
+        mvc.perform(get(stats).session(session)).andExpect(status().isOk());
+        var report = new com.studentmarketplace.repositories.StatisticsRepository().report(
+                java.time.LocalDate.of(2024,1,1),java.time.LocalDate.of(2033,12,31),"month");
+        var totals = report.sections().get("Giao dịch hoàn thành").getFirst();
+        assertEquals(number("SELECT SUM(item_amount) FROM market_order WHERE status='COMPLETED'"),
+                ((Number) totals.get("GMV (đ)")).longValue());
+        var excel = mvc.perform(get(stats+"&format=xlsx").session(session)).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsByteArray();
+        try (var book = new org.apache.poi.xssf.usermodel.XSSFWorkbook(new java.io.ByteArrayInputStream(excel))) {
+            assertEquals(report.sections().size(),book.getNumberOfSheets());
+        }
+        var pdf = mvc.perform(get(stats+"&format=pdf").session(session)).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsByteArray();
+        try (var document = org.apache.pdfbox.Loader.loadPDF(pdf)) {
+            assertTrue(new org.apache.pdfbox.text.PDFTextStripper().getText(document).contains("Giao dịch hoàn thành"));
+        }
+    }
+    @Test @Order(11) void auditedManagementActions() throws Exception {
+        long admin = adminLogin();
+        String category = """
+                {"name":"Danh mục kiểm thử","status":"ACTIVE"}
+                """;
+        mvc.perform(post("/api/admin/categories").session(session).header("X-CSRF-TOKEN",token)
+                .contentType("application/json").content(category)).andExpect(status().isCreated());
+        long key = number("SELECT MAX(category_id) FROM category");
+        change("categories/" + key,category.replace("ACTIVE","INACTIVE")).andExpect(status().isNoContent());
+        mvc.perform(delete("/api/admin/categories/" + key).session(session).header("X-CSRF-TOKEN",token))
+                .andExpect(status().isNoContent());
+        assertEquals(3,number("SELECT COUNT(*) FROM admin_audit WHERE action_name LIKE 'CATEGORY_%' AND actor_id=" + admin));
+        mvc.perform(post("/api/admin/accounts").session(session).header("X-CSRF-TOKEN",token)
+                .contentType("application/json").content("""
+                        {"username":"temporary","email":"temporary@vku.udn.vn","password":"Temporary123!","role":"STUDENT"}
+                        """)).andExpect(status().isCreated());
+        long id = number("SELECT user_id FROM user WHERE username='temporary'");
+        change("accounts/" + id + "/status","{\"status\":\"DISABLED\"}").andExpect(status().isNoContent());
+        mvc.perform(delete("/api/admin/accounts/" + id).session(session).header("X-CSRF-TOKEN",token))
+                .andExpect(status().isNoContent());
+        assertEquals(3,number("SELECT COUNT(*) FROM admin_audit WHERE action_name LIKE 'ACCOUNT_%' AND target_id=" + id));
+        assertEquals(0,number("SELECT COUNT(*) FROM admin_audit WHERE detail LIKE '%Temporary123!%'"));
+        execute("INSERT INTO report(reporter_id,target_type,target_user_id,reason) VALUES (" + buyer + ",'USER'," + seller + ",'Kiểm thử')");
+        long report = number("SELECT MAX(report_id) FROM report");
+        change("reports/" + report,"{\"status\":\"RESOLVED\",\"note\":\"Đã giải quyết\"}").andExpect(status().isNoContent());
+        assertEquals(1,number("SELECT COUNT(*) FROM admin_audit WHERE action_name='REPORT_RESOLVED' AND target_id=" + report));
+    }
+
+    @Test @Order(12) void adminNotificationInbox() throws Exception {
+        String api = "/api/admin/notifications";
+        loadToken();
+        login("gia_huy_mau","ChoSinhVien2026!").andExpect(status().isOk());
+        mvc.perform(get(api).session(session)).andExpect(status().isForbidden());
+        mvc.perform(put(api + "/read").session(session).header("X-CSRF-TOKEN",token))
+                .andExpect(status().isForbidden());
+
+        long admin = adminLogin();
+        execute("INSERT INTO report(reporter_id,target_type,target_user_id,reason) "
+                + "SELECT user_id,'USER'," + admin + ",'Kiểm thử' FROM user WHERE role='STUDENT' LIMIT 3");
+        long report = number("SELECT MAX(report_id) FROM report");
+        mvc.perform(get(api).session(session)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[?(@.kind == 'RISK')]").isNotEmpty());
+        String read = api + "/REPORT/" + report + "/read";
+        mvc.perform(put(read).session(session)).andExpect(status().isForbidden());
+        for (int i = 0; i < 2; i++) {
+            mvc.perform(put(read).session(session).header("X-CSRF-TOKEN",token)).andExpect(status().isNoContent());
+        }
+        assertEquals(1, number("SELECT COUNT(*) FROM admin_notification_read WHERE admin_id=" + admin
+                + " AND event_kind='REPORT' AND event_id=" + report));
+        execute("UPDATE report SET status='DISMISSED' WHERE report_id=" + report);
+        mvc.perform(get(api).session(session)).andExpect(jsonPath("$.items[?(@.kind == 'RISK')]").isEmpty());
+        mvc.perform(put(api + "/read").session(session).header("X-CSRF-TOKEN",token))
+                .andExpect(status().isNoContent());
+        mvc.perform(get(api).session(session)).andExpect(jsonPath("$.unreadCount").value(0));
+    }
+
+    private org.springframework.test.web.servlet.ResultActions work(String path, String action) throws Exception {
+        return mvc.perform(post("/api/moderation/" + path).session(session).header("X-CSRF-TOKEN",token)
+                .contentType("application/json").content("{\"note\":\"Kiểm thử\",\"action\":\"" + action + "\"}"));
+    }
+
+    @Test @Order(13) void moderatorPermissionsAndCases() throws Exception {
+        loadToken();
+        login("mod","password123").andExpect(status().isOk()).andExpect(jsonPath("$.nextPage").value("/moderator"));
+        mvc.perform(get("/moderator").session(session)).andExpect(status().isOk());
+        mvc.perform(get("/admin").session(session)).andExpect(redirectedUrl("/access-denied"));
+        for (String api : java.util.List.of("admin/statistics?from=2026-01-01&to=2026-01-31","admin/accounts",
+                "admin/withdrawals","admin/notifications","moderation/team")) {
+            mvc.perform(get("/api/"+api).session(session)).andExpect(status().isForbidden());
+        }
+        long admin = number("SELECT user_id FROM user WHERE role='ADMIN' LIMIT 1");
+        work("ACCOUNT/"+admin,"LOCK").andExpect(status().isForbidden());
+        work("ACCOUNT/"+buyer,"LOCK").andExpect(status().isBadRequest());
+        work("ACCOUNT/"+buyer,"WARN").andExpect(status().isNoContent());
+        execute("INSERT INTO report(reporter_id,target_type,target_user_id,reason) VALUES ("+buyer+",'USER',"+seller+",'Test')");
+        long report = number("SELECT MAX(report_id) FROM report");
+        work("REPORT/"+report,"ASSIGN").andExpect(status().isForbidden());
+        work("REPORT/"+report,"CLAIM").andExpect(status().isNoContent());
+        work("REPORT/"+report,"CLAIM").andExpect(status().isConflict());
+        work("REPORT/"+report,"ESCALATED").andExpect(status().isNoContent());
+        work("REPORT/"+report,"DISMISSED").andExpect(status().isConflict());
+        work("PRODUCT/"+product,"HIDE_PRODUCT").andExpect(status().isNoContent());
+        long penalty = number("SELECT MAX(audit_id) FROM moderation_penalty");
+        assertEquals(1, number("SELECT moderation_hold FROM product WHERE product_id="+product));
+        work("PENALTY/"+penalty,"REVOKE").andExpect(status().isForbidden());
+        mvc.perform(get("/api/moderator/notifications").session(session)).andExpect(status().isOk());
+        mvc.perform(put("/api/moderator/notifications/read").session(session).header("X-CSRF-TOKEN",token))
+                .andExpect(status().isNoContent());
+        adminLogin();
+        change("reports/"+report,"{\"status\":\"RESOLVED\",\"note\":\"Đã xác minh\"}").andExpect(status().isNoContent());
+        work("PENALTY/"+penalty,"REVOKE").andExpect(status().isNoContent());
+        assertEquals(0, number("SELECT moderation_hold FROM product WHERE product_id="+product));
+        mvc.perform(post("/api/admin/accounts").session(session).header("X-CSRF-TOKEN",token)
+                .contentType("application/json").content("""
+                        {"username":"mod_test","email":"modtest@example.com","password":"Sample123!","role":"MODERATOR"}
+                        """)).andExpect(status().isCreated());
+        assertEquals(1,number("SELECT COUNT(*) FROM user JOIN admin USING(user_id) WHERE username='mod_test' AND role='MODERATOR'"));
+    }
 }

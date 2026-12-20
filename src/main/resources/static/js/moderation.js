@@ -1,15 +1,16 @@
 import { request } from "./marketplace.js";
+import { showReview, inspect } from "./admin-review.js";
 import { badge } from "./ui.js";
 
 const reportForm = document.querySelector("[data-report-form]");
 const adminPanel = document.querySelector("[data-admin-panel]");
 const statuses = {
-    PENDING: "Chờ xử lý", IN_PROGRESS: "Đang xử lý", RESOLVED: "Đã xử lý", DISMISSED: "Bác bỏ",
+    ESCALATED: "Đã chuyển Admin", PENDING: "Chờ xử lý", IN_PROGRESS: "Đang xử lý", RESOLVED: "Đã xử lý", DISMISSED: "Bác bỏ",
     ACTIVE: "Hoạt động", INACTIVE: "Ngừng hoạt động", LOCKED: "Đã khóa", DISABLED: "Đã vô hiệu hóa",
     DRAFT: "Bản nháp", HIDDEN: "Đã ẩn", SOLD: "Đã bán", REMOVED: "Đã gỡ"
 };
 const targetTypes = { PRODUCT: "Tin đăng", USER: "Tài khoản", MESSAGE: "Tin nhắn", REVIEW: "Đánh giá" };
-const roles = { STUDENT: "Sinh viên", ADMIN: "Quản trị viên" };
+const roles = { STUDENT: "Sinh viên", MODERATOR: "Kiểm duyệt viên", ADMIN: "Quản trị viên" };
 const money = new Intl.NumberFormat("vi-VN", { style: "currency", currency: "VND" });
 
 function node(tag, content, className) {
@@ -88,7 +89,7 @@ if (reportForm) {
 }
 
 if (adminPanel) {
-    const tabs = [...adminPanel.querySelectorAll("[data-tab]")];
+    const tabs = [...document.querySelectorAll(".admin-nav [data-tab]")];
     const status = adminPanel.querySelector(".status");
     const results = adminPanel.querySelector("[data-admin-results]");
     const search = adminPanel.querySelector("[data-admin-search]");
@@ -134,7 +135,7 @@ if (adminPanel) {
         try {
             await request(path, method, payload);
             onSuccess?.();
-            await load(message);
+            if (activeTab) await load(message);
         } catch (error) {
             notify(status, error.message, true);
         } finally {
@@ -151,7 +152,7 @@ if (adminPanel) {
         if (report.handler) details.append(node("p", `Người xử lý: ${report.handler}`));
         if (report.handledAt) details.append(node("p", `Thời điểm xử lý: ${dateTime(report.handledAt)}`));
         if (report.resolutionNote) details.append(node("p", `Kết quả: ${report.resolutionNote}`, "case-detail"));
-        if (report.status === "PENDING" || report.status === "IN_PROGRESS") {
+        if (["PENDING", "IN_PROGRESS", "ESCALATED"].includes(report.status)) {
             const form = node("form", null, "report-resolution");
             const outcome = node("label", "Trạng thái xử lý");
             const select = node("select");
@@ -198,6 +199,7 @@ if (adminPanel) {
     function accountRow(account) {
         const { row, actions: actionsCell } = tableRow(account.username, statuses[account.status], account.status,
             `#${account.id} · ${account.email}`, roles[account.role]);
+        actionsCell.append(button("Chi tiết", () => inspect("accounts", account.id)));
         if (account.current) {
             actionsCell.append(node("p", "Tài khoản đang dùng"));
             return row;
@@ -208,8 +210,25 @@ if (adminPanel) {
         for (const code of ["ACTIVE", "LOCKED", "DISABLED"]) select.append(new Option(statuses[code], code));
         select.value = account.status;
         const path = `/api/admin/accounts/${account.id}`;
-        actions.append(select, button("Lưu trạng thái", () => change(`${path}/status`, "PUT",
-            { status: select.value }, "Đã lưu trạng thái tài khoản.")));
+        const duration = node("select");
+        duration.setAttribute("aria-label", "Thời hạn khóa");
+        duration.append(new Option("Vô thời hạn", ""), ...[1,3,7,30].map(n => new Option(n + " ngày", n)));
+        const reason = node("textarea");
+        reason.placeholder = "Lý do khóa tài khoản";
+        reason.setAttribute("aria-label", reason.placeholder);
+        reason.maxLength = 500;
+        const toggle = () => { duration.hidden = reason.hidden = select.value !== "LOCKED"; };
+        select.addEventListener("change", toggle);
+        toggle();
+        actions.append(select, duration, reason, button("Lưu trạng thái", () => {
+            const payload = { status: select.value };
+            if (select.value === "LOCKED") {
+                payload.days = Number(duration.value) || null;
+                payload.reason = reason.value.trim();
+                if (!payload.reason) return reason.focus();
+            }
+            change(path + "/status", "PUT", payload, "Đã lưu trạng thái tài khoản.");
+        }));
         if (account.status === "DISABLED") {
             actions.append(button("Xóa tài khoản", () => {
                 if (confirm(`Xóa tài khoản ${account.username}?`)) {
@@ -227,14 +246,32 @@ if (adminPanel) {
             `#${listing.id} · ${listing.seller} · ${listing.category}`,
             `${money.format(listing.price)} · Tồn kho: ${listing.stock}`);
         const actions = node("div", null, "marketplace-actions");
-        const setStatus = code => change(`/api/admin/listings/${listing.id}/status`, "PUT",
-            { status: code }, "Đã lưu trạng thái tin đăng.");
+        const setStatus = (code, reason) => change(`/api/admin/listings/${listing.id}/status`, "PUT",
+            { status: code, reason }, "Đã lưu trạng thái tin đăng.");
         if (listing.status === "ACTIVE") actions.append(button("Ẩn tin", () => setStatus("HIDDEN")));
         if (listing.status === "HIDDEN" && listing.stock > 0) actions.append(button("Hiện lại", () => setStatus("ACTIVE")));
         if (listing.status !== "REMOVED") {
-            actions.append(button("Gỡ tin", () => {
-                if (confirm(`Gỡ tin ${listing.title}?`)) setStatus("REMOVED");
-            }));
+            const reason = node("textarea");
+            reason.placeholder = "Lý do gỡ tin";
+            reason.setAttribute("aria-label",reason.placeholder);
+            reason.maxLength = 500;
+            reason.hidden = true;
+            const remove = button("Gỡ tin", () => {
+                if (reason.hidden) {
+                    reason.hidden = false;
+                    remove.textContent = "Xác nhận gỡ tin";
+                    cancel.hidden = false;
+                    reason.focus();
+                } else if (reason.value.trim()) {
+                    setStatus("REMOVED",reason.value.trim());
+                } else reason.focus();
+            });
+            const cancel = button("Hủy", () => {
+                cancel.hidden = reason.hidden = true;
+                remove.textContent = "Gỡ tin";
+            });
+            cancel.hidden = true;
+            actions.append(reason,remove,cancel);
         }
         if (actions.childElementCount) actionsCell.append(actions);
         return row;
@@ -294,6 +331,16 @@ if (adminPanel) {
 
     function activateTab() {
         const hash = location.hash.slice(1);
+        ++requestVersion;
+        closeEditors();
+        const advanced = !tabs.some(tab => tab.dataset.tab === hash);
+        results.hidden = status.hidden = adminPanel.querySelector("[data-basic-toolbar]").hidden = advanced;
+        for (const tab of tabs) tab.removeAttribute("aria-current");
+        showReview(advanced ? hash || "overview" : null);
+        if (advanced) {
+            activeTab = null;
+            return;
+        }
         activeTab = tabs.some(tab => tab.dataset.tab === hash) ? hash : "reports";
         for (const tab of tabs) {
             if (tab.dataset.tab === activeTab) {

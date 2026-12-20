@@ -33,10 +33,6 @@
             <nav class="category-links" aria-labelledby="category-title" data-category-links></nav>
         </section>
         <div th:unless="${storeHome == true}" class="store-page-heading">
-            <a class="secondary store-home-link" th:href="@{/}">
-                <svg th:replace="~{layout/icons :: icon('arrow-right')}"></svg>
-                <span>Trang chủ</span>
-            </a>
             <h1>Danh sách tin đăng</h1>
         </div>
         <div class="store-catalog" id="tin-dang">

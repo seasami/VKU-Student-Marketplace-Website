@@ -167,10 +167,9 @@ public class UserRepository {
         }
     }
 
-    public int delete(Long userId) throws SQLException {
+    public int delete(Connection connection, Long userId) throws SQLException {
         String sql = "DELETE FROM user WHERE user_id = ? AND status = 'DISABLED'";
-        try (Connection connection = DatabaseConnection.getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql)) {
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setLong(1, userId);
             return statement.executeUpdate();
         }

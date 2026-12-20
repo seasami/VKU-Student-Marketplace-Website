@@ -3,17 +3,18 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Hồ sơ quản trị viên · VKU Student Marketplace</title>
+    <title>Hồ sơ nhân sự · VKU Student Marketplace</title>
     <link rel="stylesheet" href="/css/marketplace.css">
     <script type="module" src="/js/marketplace.js"></script>
     <link rel="stylesheet" th:href="@{/css/storefront.css}">
+    <link rel="stylesheet" th:href="@{/css/admin.css}">
 </head>
-<body class="storefront">
-    <header th:replace="~{layout/header :: siteHeader}"></header>
+<body class="admin-shell">
+    <aside th:replace="~{admin/sidebar :: navigation('profile')}"></aside>
     <main id="main-content" tabindex="-1" class="profile-layout">
         <div class="intro">
-            <h1>Hồ sơ quản trị viên</h1>
-            <p>Điền các trường bắt buộc để sử dụng chức năng quản trị.</p>
+            <h1 th:text="${siteAccount.moderator ? 'Hồ sơ kiểm duyệt viên' : 'Hồ sơ quản trị viên'}">Hồ sơ quản trị viên</h1>
+            <p>Điền các trường bắt buộc để hoàn tất hồ sơ.</p>
             <section th:replace="~{profile/avatar :: avatarEditor}"></section>
         </div>
         <section class="card" aria-label="Thông tin hồ sơ">
@@ -37,13 +38,12 @@
                         <input name="phone" type="tel" autocomplete="tel" maxlength="10" required>
                     </label>
                     <h2 class="full-width profile-group" id="admin-work">Thông tin công tác</h2>
-                    <label>Mã quản trị viên <input name="adminCode" maxlength="40" required></label>
+                    <label>Mã nhân sự <input name="adminCode" maxlength="40" required></label>
                     <label>Phòng ban <input name="department" maxlength="120" required></label>
                     <div class="full-width form-actions"><button type="submit">Lưu hồ sơ</button></div>
                 </fieldset>
             </form>
         </section>
     </main>
-    <footer th:replace="~{layout/footer :: siteFooter}"></footer>
 </body>
 </html>

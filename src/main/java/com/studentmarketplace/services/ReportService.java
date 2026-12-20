@@ -1,6 +1,8 @@
 package com.studentmarketplace.services;
 
 import java.sql.SQLException;
+import static com.studentmarketplace.repositories.AdminRepositorySql.audit;
+import static com.studentmarketplace.utilities.JdbcUtil.inTransaction;
 import java.time.LocalDateTime;
 import java.util.List;
 
@@ -83,7 +85,7 @@ public class ReportService {
     public List<ReportView> list(HttpServletRequest request, String status) throws SQLException {
         auth.requireAdmin(request, "xem báo cáo");
         if (status != null) {
-            ValidationUtil.oneOf(status, "Trạng thái báo cáo", "PENDING", "IN_PROGRESS", "RESOLVED", "DISMISSED");
+            ValidationUtil.oneOf(status, "Trạng thái báo cáo", "PENDING", "IN_PROGRESS", "ESCALATED", "RESOLVED", "DISMISSED");
         }
         return reports.listForModeration(status).stream().map(row -> {
             Report report = row.report();
@@ -105,17 +107,21 @@ public class ReportService {
         if (reports.findById(id).isEmpty()) {
             throw new AdministrationService.ItemNotFoundException("Không tìm thấy báo cáo.");
         }
-        int changed;
-        if ("IN_PROGRESS".equals(status)) {
-            changed = reports.start(id, admin);
-        } else {
-            String note = resolutionNote == null ? null : resolutionNote.strip();
-            ValidationUtil.requireText(note, "Kết quả xử lý", 500);
-            changed = reports.handle(id, admin, status, note);
-        }
-        if (changed == 0) {
-            throw new IllegalStateException("Báo cáo đã đổi trạng thái. Hãy tải lại trang để xem kết quả mới nhất.");
-        }
+        inTransaction(c -> {
+            int changed;
+            if ("IN_PROGRESS".equals(status)) {
+                changed = reports.start(c,id, admin);
+            } else {
+                String note = resolutionNote == null ? null : resolutionNote.strip();
+                ValidationUtil.requireText(note, "Kết quả xử lý", 500);
+                changed = reports.handle(c,id, admin, status, note);
+            }
+            if (changed == 0) {
+                throw new IllegalStateException("Báo cáo đã đổi trạng thái. Hãy tải lại trang để xem kết quả mới nhất.");
+            }
+            audit(c,admin,"REPORT_" + status,id,resolutionNote == null ? status : resolutionNote);
+            return null;
+        });
     }
 
     private static String optionalDescription(String details) {

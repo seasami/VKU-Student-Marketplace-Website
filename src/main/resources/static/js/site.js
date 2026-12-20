@@ -1,4 +1,4 @@
-import { request } from "./marketplace.js";
+import { request, validatePasswordLength } from "./marketplace.js";
 import { setButtonBusy } from "./ui.js";
 
 function showNotice(output, message, isError = false) {
@@ -50,24 +50,39 @@ if (account) {
         if (!account.contains(event.target)) account.open = false;
     });
 
-    const logout = account.querySelector("[data-logout]");
+}
+
+const logout = document.querySelector("[data-logout]");
+if (logout) {
     logout.addEventListener("click", async () => {
         logout.disabled = true;
         try {
             await request(logout.dataset.url, "POST", {});
             location.assign(logout.dataset.redirect);
         } catch (error) {
-            showNotice(account.querySelector(".account-notice"), error.message, true);
+            showNotice((account || logout.parentElement).querySelector(".account-notice"), error.message, true);
             logout.disabled = false;
         }
     });
 }
 
+for (const checkbox of document.querySelectorAll("[data-show-password]")) {
+    const input = document.getElementById(checkbox.getAttribute("aria-controls"));
+    checkbox.checked = false;
+    input.type = "password";
+    checkbox.closest("label").hidden = false;
+    checkbox.addEventListener("change", () => {
+        input.type = checkbox.checked ? "text" : "password";
+    });
+    input.form?.addEventListener("reset", () => { input.type = "password"; });
+}
+
 function setPasswordVisibility(button, shown) {
     const input = document.getElementById(button.getAttribute("aria-controls"));
     input.type = shown ? "text" : "password";
-    button.textContent = shown ? "Ẩn" : "Hiện";
-    button.setAttribute("aria-label", button.textContent + " " + button.dataset.label.toLowerCase());
+    const action = shown ? "Ẩn" : "Hiện";
+    button.textContent = action;
+    button.setAttribute("aria-label", action + " " + button.dataset.label.toLowerCase());
 }
 
 for (const button of document.querySelectorAll("[data-password-toggle]")) {
@@ -86,9 +101,7 @@ if (passwordForm) {
     const confirmation = passwordForm.elements.namedItem("confirmPassword");
 
     function validateNewPassword() {
-        const limit = Number(password.dataset.maxBytes);
-        password.setCustomValidity(new TextEncoder().encode(password.value).length > limit
-            ? `Mật khẩu không được vượt quá ${limit} byte UTF-8.` : "");
+        validatePasswordLength(password);
         confirmation.setCustomValidity(confirmation.value && confirmation.value !== password.value
             ? "Xác nhận mật khẩu mới không khớp." : "");
     }
