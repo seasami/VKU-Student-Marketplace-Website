@@ -14,11 +14,20 @@
         <div class="intro">
             <h1>Hồ sơ sinh viên</h1>
             <p>Điền các trường bắt buộc để sử dụng chức năng của sàn.</p>
-            <section th:replace="~{profile/avatar :: avatarEditor}"></section>
+            <p th:if="${pendingEmail != null}">Tạo hồ sơ cho <strong th:text="${pendingEmail}"></strong>. Hoàn tất trong 15 phút.</p>
+            <a th:if="${pendingEmail != null}" href="/oauth2/authorization/google">Chọn tài khoản Google khác</a>
+            <th:block th:if="${pendingEmail == null}">
+                <section th:replace="~{profile/avatar :: avatarEditor}"></section>
+            </th:block>
+            <form th:if="${showUsername}" class="card" data-rename>
+                <label>Tên người dùng <input name="username" required maxlength="100" disabled></label>
+                <p class="hint" role="status">Được đổi tên người dùng 30 ngày một lần.</p>
+                <button type="submit" disabled>Đổi tên người dùng</button>
+            </form>
         </div>
         <section class="card" aria-label="Thông tin hồ sơ">
             <p class="status" role="status" aria-live="polite">Đang tải hồ sơ…</p>
-            <form data-profile="students">
+            <form data-profile="students" th:attr="data-onboarding=${pendingEmail != null}">
                 <fieldset class="profile-fields" aria-labelledby="student-personal student-study" disabled>
                     <h2 class="full-width" id="student-personal">Thông tin cá nhân</h2>
                     <label>Họ tên <input name="fullName" autocomplete="name" maxlength="160" required></label>
@@ -41,7 +50,12 @@
                     </label>
                     <h2 class="full-width profile-group" id="student-study">Thông tin học tập</h2>
                     <label>Mã sinh viên <input name="studentCode" maxlength="10" required></label>
-                    <label>Khoa <input name="faculty" maxlength="120" required></label>
+                    <label>Khoa
+                        <select name="faculty" required>
+                            <option value="">Chọn khoa</option>
+                            <option th:each="faculty : ${faculties}" th:value="${faculty}" th:text="${faculty}"></option>
+                        </select>
+                    </label>
                     <label>Ngành học <input name="major" maxlength="120" required></label>
                     <div class="full-width form-actions"><button type="submit">Lưu hồ sơ</button></div>
                 </fieldset>

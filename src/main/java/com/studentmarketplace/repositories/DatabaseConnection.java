@@ -12,6 +12,17 @@ public final class DatabaseConnection {
 
     private DatabaseConnection() {}
 
+    public static void validateProduction() {
+        for (String name : java.util.List.of("DB_URL", "DB_USER", "DB_PASSWORD")) {
+            if (System.getenv(name) == null || System.getenv(name).isBlank()) {
+                throw new IllegalStateException(name);
+            }
+        }
+        if ("root".equalsIgnoreCase(System.getenv("DB_USER").strip())) {
+            throw new IllegalStateException("DB_USER");
+        }
+    }
+
     public static Connection getConnection() throws SQLException {
         String url = getEnvironmentValue("DB_URL", DEFAULT_URL);
         String username = getEnvironmentValue("DB_USER", DEFAULT_USERNAME);

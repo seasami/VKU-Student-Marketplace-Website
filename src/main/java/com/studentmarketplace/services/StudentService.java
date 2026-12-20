@@ -18,6 +18,36 @@ public class StudentService {
     public record StudentSearchResult(Long userId, String username, String fullName, String faculty, String major) {
     }
 
+    public static final List<String> FACULTIES = List.of(
+            "Khoa Khoa học máy tính", "Khoa Kỹ thuật máy tính và Điện tử", "Khoa Kinh tế số",
+            "Khoa Trí tuệ nhân tạo và Khoa học dữ liệu");
+
+    public record Username(String value, String nextChange) {}
+
+    public Username username(HttpServletRequest request, AuthService auth, String replacement) throws SQLException {
+        return username(auth.requireAccountOwner(request, auth.requireStudentProfile(request)), replacement);
+    }
+
+    Username username(User user, String replacement) throws SQLException {
+        try {
+            return com.studentmarketplace.utilities.JdbcUtil.inTransaction(c -> {
+                var identity = userRepository.identity(c, user.getEmail(), true)
+                        .orElseThrow(AuthService.LoginRequiredException::new);
+                if (!user.getUserId().equals(identity.user().getUserId())) throw new SecurityException("Sai tài khoản.");
+                String current = identity.user().getUsername();
+                if (replacement == null || replacement.equals(current)) return new Username(current, identity.nextChange());
+                if (identity.nextChange() != null) {
+                    throw new IllegalStateException("Bạn có thể đổi tên từ " + identity.nextChange() + ".");
+                }
+                userRepository.rename(c, user.getUserId(), replacement);
+                return new Username(replacement, userRepository.identity(c, user.getEmail(), false).orElseThrow().nextChange());
+            });
+        } catch (SQLException e) {
+            if (e.getErrorCode() == DUPLICATE_KEY_ERROR) throw new IllegalArgumentException("Tên người dùng đã tồn tại.", e);
+            throw e;
+        }
+    }
+
     public record MyProfile(Long userId, String username, String email, String fullName, String gender,
                             LocalDate dob, String studentCode, String faculty, String major, String phone, String bio) {
     }

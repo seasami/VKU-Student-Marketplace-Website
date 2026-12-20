@@ -16,6 +16,8 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.ModelAndView;
 
+import com.studentmarketplace.models.Student;
+import com.studentmarketplace.services.GoogleAccountService;
 import com.studentmarketplace.services.AuthService;
 import com.studentmarketplace.services.StudentService;
 import com.studentmarketplace.utilities.DateUtil;
@@ -33,7 +35,10 @@ public class StudentProfileController {
     private final StudentService studentService;
     private final AuthService authService;
 
-    public StudentProfileController(StudentService studentService, AuthService authService) {
+    private final GoogleAccountService google;
+
+    public StudentProfileController(StudentService studentService, AuthService authService, GoogleAccountService google) {
+        this.google = google;
         this.studentService = studentService;
         this.authService = authService;
     }
@@ -41,9 +46,14 @@ public class StudentProfileController {
     @GetMapping(path = {"/student-profile", "/views/student-profile", "/views/student-profile/",
             "/views/student-profile/index.html"}, produces = MediaType.TEXT_HTML_VALUE)
     public ModelAndView showPage(HttpServletRequest request, HttpServletResponse response) throws SQLException {
-        boolean allowed = authService.isStudent(request);
+        var pending = google.pending(request);
+        boolean onboarding = pending != null && !pending.needsPassword();
+        boolean allowed = onboarding || authService.isStudent(request);
         response.setHeader(HttpHeaders.CACHE_CONTROL, CacheControl.noStore().getHeaderValue());
-        return new ModelAndView(allowed ? "profile/student" : "redirect:/access-denied");
+        return new ModelAndView(allowed ? "profile/student" : "redirect:/access-denied")
+                .addObject("showUsername", !onboarding && allowed && authService.hasCompletedProfile(request))
+                .addObject("faculties", StudentService.FACULTIES)
+                .addObject("pendingEmail", onboarding ? pending.email() : null);
     }
 
     @GetMapping(path = "/api/students/me", produces = MediaType.APPLICATION_JSON_VALUE)
@@ -54,22 +64,45 @@ public class StudentProfileController {
                 .body(new ProfileView(userId.toString(), profile));
     }
 
+    public record Rename(String username) {}
+
+    @GetMapping("/api/students/me/username")
+    public StudentService.Username username(HttpServletRequest request) throws SQLException {
+        return studentService.username(request, authService, null);
+    }
+
+    @PutMapping("/api/students/me/username")
+    public StudentService.Username rename(HttpServletRequest request, @RequestBody Rename input) throws SQLException {
+        if (input.username() == null || input.username().isBlank()) throw new IllegalArgumentException("Hãy nhập tên người dùng.");
+        ValidationUtil.requireText(input.username(), "Tên người dùng", 100);
+        return studentService.username(request, authService, input.username().strip());
+    }
+
     @PutMapping(path = "/api/students/{id}/profile", consumes = MediaType.APPLICATION_JSON_VALUE,
             produces = MediaType.APPLICATION_JSON_VALUE)
     public ProfileResult updateProfile(@PathVariable("id") String id, @RequestBody ProfileInput input,
                                        HttpServletRequest request) throws SQLException {
-        Long userId = ValidationUtil.parseId(id);
+        boolean onboarding = "google".equals(id);
+        Long userId = onboarding ? null : ValidationUtil.parseId(id);
         ValidationUtil.requireText(input.fullName(), "Họ tên", 160);
         ValidationUtil.requireText(input.gender(), "Giới tính", 6);
         ValidationUtil.oneOf(input.gender(), "Giới tính", "MALE", "FEMALE", "OTHER");
         LocalDate dob = DateUtil.parseRequiredDate(input.dob(), "Ngày sinh");
         ValidationUtil.requireText(input.studentCode(), "Mã sinh viên", 10);
         ValidationUtil.requireText(input.faculty(), "Khoa", 120);
+        if (!StudentService.FACULTIES.contains(input.faculty())) throw new IllegalArgumentException("Khoa không hợp lệ.");
         ValidationUtil.requireText(input.major(), "Ngành học", 120);
         ValidationUtil.requireText(input.phone(), "Số điện thoại", 10);
         ValidationUtil.requirePhoneNumber(input.phone());
         String bio = ValidationUtil.normalizeBio(input.bio());
 
+        if (onboarding) {
+            ValidationUtil.requireAge(dob);
+            google.finish(request, accountId -> new Student(accountId, null, null, null, "STUDENT", "ACTIVE", null, null,
+                    input.fullName().strip(), input.gender(), dob, input.studentCode().strip(), input.faculty(),
+                    input.major().strip(), input.phone(), bio));
+            return new ProfileResult("Đã hoàn thiện hồ sơ.", "/marketplace");
+        }
         boolean wasComplete = authService.hasCompletedProfile(request);
         boolean updated = studentService.updateProfile(userId, input.fullName().strip(), input.gender(), dob,
                 input.studentCode().strip(), input.faculty().strip(), input.major().strip(), input.phone(), bio,

@@ -7,6 +7,8 @@ CREATE TABLE user (
   username VARCHAR(100) NOT NULL UNIQUE,
   email VARCHAR(254) NOT NULL,
   password_hash VARCHAR(255) NOT NULL,
+  google_sub VARCHAR(255) CHARACTER SET ascii COLLATE ascii_bin NULL UNIQUE,
+  username_changed_at DATETIME NULL,
   role ENUM('STUDENT','ADMIN') NOT NULL DEFAULT 'STUDENT',
   status ENUM('ACTIVE','LOCKED','DISABLED') NOT NULL DEFAULT 'ACTIVE',
   session_version BIGINT NOT NULL DEFAULT 0,
@@ -194,6 +196,8 @@ CREATE TABLE market_order (
   item_amount DECIMAL(12,2) NOT NULL,
   stock_reserved_on_accept BOOLEAN NOT NULL DEFAULT FALSE,
   accepted_at DATETIME NULL,
+  payment_due_at DATETIME NULL,
+  INDEX idx_order_due (status, payment_due_at, order_id),
   paid_at DATETIME NULL,
   buyer_confirmed_at DATETIME NULL,
   seller_confirmed_at DATETIME NULL,
@@ -499,3 +503,11 @@ BEGIN
   END IF;
 END//
 DELIMITER ;
+
+CREATE TABLE login_attempt (
+  attempt_key VARCHAR(80) CHARACTER SET ascii PRIMARY KEY,
+  started_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  failures INT UNSIGNED NOT NULL DEFAULT 0,
+  blocked_until DATETIME NULL,
+  INDEX idx_attempt_started (started_at)
+) ENGINE=InnoDB;

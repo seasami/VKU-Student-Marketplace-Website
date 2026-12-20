@@ -95,7 +95,7 @@ public class UserRepository {
     }
     
     public int update(Long userId, String username, String email) throws SQLException {
-        String sql = "UPDATE user SET username = ?, email = ? WHERE user_id = ?";
+        String sql = "UPDATE user SET username = ?, email = ? WHERE user_id = ? AND role = 'ADMIN'";
         try (Connection connection = DatabaseConnection.getConnection();
              PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setString(1, username);
@@ -173,6 +173,46 @@ public class UserRepository {
              PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setLong(1, userId);
             return statement.executeUpdate();
+        }
+    }
+
+    public record Identity(User user, String subject, String nextChange) {}
+
+    public Optional<Identity> identity(Connection connection, String email, boolean lock) throws SQLException {
+        String sql = """
+                SELECT *, IF(username_changed_at + INTERVAL 30 DAY > NOW(),
+                       DATE_FORMAT(username_changed_at + INTERVAL 30 DAY, '%d/%m/%Y %H:%i:%s'), NULL) AS next_change
+                FROM user WHERE email = ?
+                """ + (lock ? " FOR UPDATE" : "");
+        try (var statement = connection.prepareStatement(sql)) {
+            statement.setString(1, email);
+            try (var row = statement.executeQuery()) {
+                return row.next() ? Optional.of(new Identity(mapUser(row), row.getString("google_sub"),
+                        row.getString("next_change"))) : Optional.empty();
+            }
+        }
+    }
+
+    public void bindGoogle(Connection connection, Long id, String subject) throws SQLException {
+        try (var statement = connection.prepareStatement("""
+                UPDATE user SET google_sub=? WHERE user_id=? AND role='STUDENT'
+                AND status='ACTIVE' AND google_sub IS NULL
+                """)) {
+            statement.setString(1, subject);
+            statement.setLong(2, id);
+            if (statement.executeUpdate() != 1) throw new SecurityException("Không thể liên kết tài khoản.");
+        }
+    }
+
+    public void rename(Connection connection, Long id, String username) throws SQLException {
+        try (var statement = connection.prepareStatement("""
+                UPDATE user SET username=?, username_changed_at=NOW()
+                WHERE user_id=? AND role='STUDENT' AND status='ACTIVE'
+                AND (username_changed_at IS NULL OR username_changed_at + INTERVAL 30 DAY <= NOW())
+                """)) {
+            statement.setString(1, username);
+            statement.setLong(2, id);
+            if (statement.executeUpdate() != 1) throw new IllegalStateException("Chưa thể đổi tên người dùng.");
         }
     }
 

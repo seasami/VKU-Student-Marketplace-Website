@@ -129,7 +129,12 @@ public class UserService {
 
     public boolean updateProfile(Long userId, String username, String email,
                                  HttpServletRequest request, AuthService authService) throws SQLException {
-        authService.requireAccountOwner(request, userId);
+        User owner = authService.requireAccountOwner(request, userId);
+        if ("STUDENT".equals(owner.getRole())) {
+            if (!owner.getEmail().equals(email)) throw new IllegalArgumentException("Không thể đổi email sinh viên.");
+            ValidationUtil.requireText(username, "Tên người dùng", 100);
+            return !new StudentService().username(owner, username.strip()).value().equals(owner.getUsername());
+        }
         ValidationUtil.requireEmail(email);
 
         Optional<User> existingUser = repository.findById(userId);

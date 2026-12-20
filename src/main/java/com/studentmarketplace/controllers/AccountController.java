@@ -33,7 +33,7 @@ public class AccountController {
 
     @GetMapping(path = "/account/password", produces = MediaType.TEXT_HTML_VALUE)
     public ModelAndView passwordPage(HttpServletRequest request) throws SQLException {
-        return new ModelAndView(auth.isLoggedIn(request) ? "auth/change-password" : "redirect:/login");
+        return new ModelAndView(auth.canChangePassword(request) ? "auth/change-password" : "redirect:/login");
     }
 
     @PutMapping(path = "/api/account/password", consumes = MediaType.APPLICATION_JSON_VALUE)

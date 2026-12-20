@@ -297,3 +297,16 @@ fieldset:disabled :is(input, select, textarea) {
 @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { scroll-behavior: auto !important; transition: none !important; }
 }
+
+.google-signin {
+    display: block;
+    padding: .85rem 1rem;
+    margin: 1rem 0;
+    border: 1px solid #b6c6db;
+    border-radius: .75rem;
+    background: white;
+    color: #17488b;
+    font-weight: 600;
+    text-align: center;
+}
+.google-signin:hover { background: #edf5ff; }

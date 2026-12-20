@@ -33,7 +33,7 @@ public class AuthService {
     private record LoginSession(Long userId, long version) implements Serializable {}
     public record SessionProfile(String role, boolean completed) {}
 
-    public record HeaderAccount(Long userId, String username, boolean student) {}
+    public record HeaderAccount(Long userId, String username, boolean student, boolean passwordEnabled) {}
 
     private static class ProfileIncompleteException extends IllegalStateException {
         ProfileIncompleteException(String message) {
@@ -54,7 +54,13 @@ public class AuthService {
     private final RegistrationVerification registrationVerification;
     private final boolean registrationVerificationEnabled;
 
-    public AuthService(RegistrationVerification registrationVerification, boolean registrationVerificationEnabled) {
+    private final LoginAttemptService attempts;
+    public final AuthMode mode;
+
+    public AuthService(RegistrationVerification registrationVerification, boolean registrationVerificationEnabled,
+                       LoginAttemptService attempts, AuthMode mode) {
+        this.mode = mode;
+        this.attempts = attempts;
         this.registrationVerification = registrationVerification;
         this.registrationVerificationEnabled = registrationVerificationEnabled;
     }
@@ -64,7 +70,7 @@ public class AuthService {
     }
 
     public void sendRegistrationCode(HttpServletRequest request, String email) {
-        if (!registrationVerificationEnabled) {
+        if (!mode.localStudents() || !registrationVerificationEnabled) {
             throw new IllegalStateException("Chức năng gửi mã xác nhận đang tạm tắt.");
         }
         String address = ValidationUtil.requireVkuEmail(email);
@@ -73,6 +79,7 @@ public class AuthService {
 
     public Long register(HttpServletRequest request, String username, String email, String password, String code)
             throws SQLException {
+        if (!mode.localStudents()) throw new SecurityException("Hãy đăng ký bằng Google VKU.");
         String address = ValidationUtil.requireVkuEmail(email);
         if (!registrationVerificationEnabled) {
             return userService.createStudentAccount(username, address, password);
@@ -89,27 +96,43 @@ public class AuthService {
         }
     }
 
-    public LoginResult login(HttpServletRequest request, String username, String password) throws SQLException {
-        Optional<User> account = userRepository.findByUsername(username);
-        if (account.isEmpty() || !PasswordUtil.verifyPassword(password, account.get().getPasswordHash())) {
-            return LoginResult.INVALID_CREDENTIALS;
-        }
+    public record LoginOutcome(LoginResult result, long retryAfter) {}
+
+    public LoginOutcome login(HttpServletRequest request, String username, String password) throws SQLException {
+        Optional<User> account = userRepository.findByUsername(username)
+                .filter(user -> mode.localStudents() || ADMIN.equals(user.getRole()));
+        var check = attempts.verify(request.getRemoteAddr(), account.orElse(null), password);
+        if (!check.valid()) return new LoginOutcome(LoginResult.INVALID_CREDENTIALS, check.retryAfter());
         if (account.get().getRole() == null) {
             throw new IllegalStateException("Tài khoản chưa được gán vai trò.");
         }
         User user = account.get();
         if (!ACTIVE.equals(user.getStatus())) {
-            return LoginResult.ACCOUNT_INACTIVE;
+            return new LoginOutcome(LoginResult.ACCOUNT_INACTIVE, 0);
         }
 
+        startSession(request, user);
+        return new LoginOutcome(LoginResult.SUCCESS, 0);
+    }
+
+    void startSession(HttpServletRequest request, User user) {
         HttpSession session = request.getSession(false);
         if (session == null) {
             session = request.getSession();
         } else {
             request.changeSessionId();
         }
+        session.removeAttribute(GoogleAccountService.PENDING);
         session.setAttribute(LOGIN_SESSION, new LoginSession(user.getUserId(), user.getSessionVersion()));
-        return LoginResult.SUCCESS;
+    }
+
+    boolean complete(User user) throws SQLException {
+        try {
+            requireProfileCompleted(user);
+            return true;
+        } catch (ProfileIncompleteException e) {
+            return false;
+        }
     }
 
     public boolean isLoggedIn(HttpServletRequest request) throws SQLException {
@@ -156,12 +179,22 @@ public class AuthService {
 
     public Optional<HeaderAccount> getHeaderAccount(HttpServletRequest request) throws SQLException {
         return findActiveSessionUser(request)
-                .map(user -> new HeaderAccount(user.getUserId(), user.getUsername(), STUDENT.equals(user.getRole())));
+                .map(user -> new HeaderAccount(user.getUserId(), user.getUsername(), STUDENT.equals(user.getRole()),
+                        passwordEnabled(user)));
+    }
+
+    private boolean passwordEnabled(User user) {
+        return ADMIN.equals(user.getRole()) || (mode.localStudents() && !"!google".equals(user.getPasswordHash()));
+    }
+
+    public boolean canChangePassword(HttpServletRequest request) throws SQLException {
+        return findActiveSessionUser(request).filter(this::passwordEnabled).isPresent();
     }
 
     public void changePassword(HttpServletRequest request, String currentPassword, String newPassword)
             throws SQLException {
         User user = requireActiveAccount(request);
+        if (!passwordEnabled(user)) throw new SecurityException("Tài khoản dùng Google để đăng nhập.");
         if (!PasswordUtil.verifyPassword(currentPassword, user.getPasswordHash())) {
             throw new IllegalArgumentException("Mật khẩu hiện tại không đúng.");
         }

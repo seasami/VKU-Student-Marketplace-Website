@@ -3,30 +3,59 @@ package com.studentmarketplace;
 import java.net.http.HttpClient;
 import java.time.Clock;
 import java.time.Duration;
+import java.util.List;
 
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.beans.factory.config.BeanFactoryPostProcessor;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.context.annotation.Bean;
+import org.springframework.core.env.Environment;
+import org.springframework.scheduling.annotation.EnableScheduling;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.web.client.RestClient;
 
+import com.studentmarketplace.repositories.DatabaseConnection;
 import com.studentmarketplace.services.AdminService;
+import com.studentmarketplace.services.AuthMode;
 import com.studentmarketplace.services.AuthService;
+import com.studentmarketplace.services.LoginAttemptService;
 import com.studentmarketplace.services.RegistrationMailer;
 import com.studentmarketplace.services.RegistrationVerification;
 import com.studentmarketplace.services.StudentService;
 
-@SpringBootApplication
+@EnableScheduling
+@SpringBootApplication(excludeName = "org.springframework.boot.security.autoconfigure.UserDetailsServiceAutoConfiguration")
 public class MarketplaceApplication {
     public static void main(String[] args) {
         SpringApplication.run(MarketplaceApplication.class, args);
     }
 
     @Bean
-    AuthService authService(RegistrationVerification registrationVerification,
-                            @Value("${REGISTRATION_EMAIL_VERIFICATION_ENABLED:false}") boolean verificationEnabled) {
-        return new AuthService(registrationVerification, verificationEnabled);
+    static BeanFactoryPostProcessor validateProduction(Environment environment) {
+        return factory -> {
+            if (environment.matchesProfiles("prod")) {
+                DatabaseConnection.validateProduction();
+                for (String name : List.of(
+                        "RESEND_API_KEY", "REGISTRATION_EMAIL_FROM", "MARKETPLACE_PAYMENT_KEY")) {
+                    if (System.getenv(name) == null || System.getenv(name).isBlank()) {
+                        throw new IllegalStateException(name);
+                    }
+                }
+            }
+        };
+    }
+
+    @Bean
+    AuthMode authMode(@Value("${marketplace.auth-mode}") AuthMode mode) {
+        return mode;
+    }
+
+    @Bean
+    AuthService authService(Environment environment, LoginAttemptService attempts, AuthMode mode,
+                            RegistrationVerification registrationVerification,
+                            @Value("${marketplace.verify-email:true}") boolean verificationEnabled) {
+        return new AuthService(registrationVerification, environment.matchesProfiles("prod") || verificationEnabled, attempts, mode);
     }
 
     @Bean

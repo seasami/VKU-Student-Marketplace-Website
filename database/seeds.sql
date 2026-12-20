@@ -1,3 +1,4 @@
+-- Chỉ chạy ở dev. Có tài khoản demo dùng mật khẩu công khai.
 -- Dữ liệu mẫu cho môi trường phát triển. Chạy sau database/schema.sql.
 -- Mật khẩu chung của các tài khoản mẫu: ChoSinhVien2026!
 USE marketplace;

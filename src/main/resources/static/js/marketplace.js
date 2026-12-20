@@ -13,13 +13,20 @@ function showMessage(message, isError = false, isSuccess = false) {
 
 export async function request(path, method = "GET", payload) {
     const multipart = payload instanceof FormData;
+    const headers = { Accept: "application/json" };
+    if (payload !== undefined && !multipart) headers["Content-Type"] = "application/json";
+    if (["POST", "PUT", "PATCH", "DELETE"].includes(method.toUpperCase())) {
+        const csrf = document.querySelector("[data-csrf]")?.dataset;
+        if (!csrf?.csrf || new URL(path, location.href).origin !== location.origin) {
+            throw new Error("Không thể xác thực yêu cầu. Vui lòng tải lại trang.");
+        }
+        headers[csrf.csrfHeader] = csrf.csrf;
+    }
     let response;
     try {
         response = await fetch(path, {
             method,
-            headers: payload === undefined || multipart
-                ? { Accept: "application/json" }
-                : { Accept: "application/json", "Content-Type": "application/json" },
+            headers,
             body: payload === undefined || multipart ? payload : JSON.stringify(payload)
         });
     } catch {
@@ -33,6 +40,9 @@ export async function request(path, method = "GET", payload) {
     if (!response.ok) {
         const error = new Error(result?.message || "Yêu cầu thất bại. Vui lòng thử lại.");
         error.status = response.status;
+        if (response.status === 429 && response.headers.has("Retry-After")) {
+            error.message = "Vui lòng thử lại sau " + response.headers.get("Retry-After") + " giây.";
+        }
         throw error;
     }
     return result;
@@ -116,6 +126,7 @@ if (authForm) {
         showMessage("");
         try {
             const payload = Object.fromEntries(new FormData(authForm));
+            if (payload.linkGoogle) payload.linkGoogle = true;
             const result = await request(`/api/auth/${action}`, "POST", payload);
             const next = new URLSearchParams(location.search).get("next");
             const listingPath = typeof next === "string" && /^\/marketplace\/[0-9]+$/.test(next) ? next : null;
@@ -146,7 +157,9 @@ if (profileForm) {
 
     async function loadProfile() {
         try {
-            const result = await request(`${basePath}/me`);
+            const result = profileForm.dataset.onboarding === "true"
+                ? { userId: "google" }
+                : await request(basePath + "/me");
             userId = result.userId;
             for (const field of profileForm.querySelectorAll("input, select, textarea")) {
                 const value = result.profile?.[field.name];
@@ -179,4 +192,33 @@ if (profileForm) {
         }
     });
     loadProfile();
+}
+
+const rename = document.querySelector("[data-rename]");
+if (rename) {
+    const field = rename.elements.namedItem("username");
+    const button = rename.querySelector("button");
+    const hint = rename.querySelector(".hint");
+    async function username(save) {
+        button.disabled = true;
+        try {
+            const result = await request("/api/students/me/username", save ? "PUT" : "GET",
+                save ? { username: field.value.trim() } : undefined);
+            field.value = result.value;
+            field.disabled = Boolean(result.nextChange);
+            hint.textContent = result.nextChange
+                ? "Có thể đổi tên từ " + result.nextChange + "."
+                : "Được đổi tên người dùng 30 ngày một lần.";
+            if (save && result.nextChange) location.reload();
+        } catch (error) {
+            hint.textContent = error.message;
+        } finally {
+            button.disabled = field.disabled;
+        }
+    }
+    rename.addEventListener("submit", event => {
+        event.preventDefault();
+        username(true);
+    });
+    username(false);
 }

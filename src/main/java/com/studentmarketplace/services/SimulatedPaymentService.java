@@ -44,13 +44,22 @@ public class SimulatedPaymentService {
     public record FeeInput(BigDecimal rate, LocalDateTime effectiveFrom, LocalDateTime effectiveTo) {}
     public record FeeView(String id, BigDecimal rate, LocalDateTime effectiveFrom, LocalDateTime effectiveTo, boolean active) {}
 
+    static LocalDateTime requireTimeRemaining(Connection connection, MarketOrder order) throws SQLException {
+        LocalDateTime now = JdbcUtil.currentDatabaseTime(connection);
+        if (order.getPaymentDueAt() == null || !now.isBefore(order.getPaymentDueAt())) {
+            throw new IllegalStateException("Đơn không còn hạn thanh toán hợp lệ.");
+        }
+        return now;
+    }
+
     IssuedCode issue(Connection connection, MarketOrder order) throws SQLException {
         requirePendingTransfer(order);
         codes.invalidatePending(connection, order.getOrderId());
         byte[] bytes = new byte[18];
         random.nextBytes(bytes);
         String code = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
-        LocalDateTime expiry = JdbcUtil.currentDatabaseTime(connection).plusMinutes(10);
+        LocalDateTime expiry = requireTimeRemaining(connection, order).plusMinutes(10);
+        if (expiry.isAfter(order.getPaymentDueAt())) expiry = order.getPaymentDueAt();
         codes.insert(connection, new PaymentCode(order.getOrderId(), hash(code), order.getItemAmount(), expiry));
         return new IssuedCode(code, expiry);
     }

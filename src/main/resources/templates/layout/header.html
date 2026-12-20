@@ -1,4 +1,4 @@
-<header id="site-top" class="store-header" xmlns:th="http://www.thymeleaf.org" th:fragment="siteHeader">
+<header id="site-top" class="store-header" xmlns:th="http://www.thymeleaf.org" th:attr="data-csrf=${_csrf.token},data-csrf-header=${_csrf.headerName}" th:fragment="siteHeader">
     <a class="skip-link" href="#main-content">Đến nội dung chính</a>
     <div class="store-header-main">
         <a class="brand store-brand" th:href="@{/marketplace}">
@@ -40,7 +40,7 @@
                 <nav class="store-account-menu" aria-label="Tài khoản">
                     <a th:if="${siteAccount.student}" th:href="@{/marketplace/favorites}">Yêu thích</a>
                     <a th:href="@{/marketplace/profile}">Hồ sơ của tôi</a>
-                    <a th:href="@{/account/password}">Đổi mật khẩu</a>
+                    <a th:if="${siteAccount.passwordEnabled}" th:href="@{/account/password}">Đổi mật khẩu</a>
                     <button type="button" data-logout th:data-url="@{/api/auth/logout}"
                             th:data-redirect="@{/login}">Đăng xuất</button>
                     <p class="account-notice" role="status" hidden></p>

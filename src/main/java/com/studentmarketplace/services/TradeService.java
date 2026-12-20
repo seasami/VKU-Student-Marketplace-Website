@@ -10,6 +10,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import com.studentmarketplace.models.MarketOrder;
@@ -38,13 +39,18 @@ public class TradeService {
     private final SimulatedPaymentService payments;
     private final WalletService wallet;
 
-    public TradeService(SimulatedPaymentService payments, WalletService wallet) {
+    private final int paymentMinutes;
+
+    public TradeService(SimulatedPaymentService payments, WalletService wallet,
+                        @Value("${marketplace.payment-minutes}") int minutes) {
+        if (minutes < 1) throw new IllegalArgumentException("marketplace.payment-minutes");
+        paymentMinutes = minutes;
         this.payments = payments;
         this.wallet = wallet;
     }
 
     public record OrderView(String id, String productId, String title, String counterparty, String role, String status,
-                            String paymentMethod, int quantity, BigDecimal amount, LocalDateTime createdAt) {}
+                            String paymentMethod, int quantity, BigDecimal amount, LocalDateTime createdAt, LocalDateTime paymentDueAt) {}
     public record Event(String status, String note, LocalDateTime at) {}
     public record ChatMessage(String id, String body, boolean mine, LocalDateTime at) {}
     public record Rating(String id, int score, String comment) {}
@@ -133,6 +139,16 @@ public class TradeService {
         });
     }
 
+    void expire(Long id) throws SQLException {
+        inTransaction(connection -> {
+            if (orders.lockOrder(connection, id).isPresent() && orders.expire(connection, id)) {
+                payments.invalidate(connection, id);
+                record(connection, id, null, "PENDING_PAYMENT", "EXPIRED", "Hết hạn thanh toán");
+            }
+            return null;
+        });
+    }
+
     public void act(Long actor, Long id, String action, String reason, String paymentCode) throws SQLException {
         ValidationUtil.oneOf(action, "Thao tác", "ACCEPT", "REJECT", "CANCEL", "PAY", "START_CONFIRMATION", "CONFIRM");
         String cancelReason = optionalText(reason, "Lý do hủy", 500);
@@ -144,7 +160,7 @@ public class TradeService {
             String old = order.getStatus();
             switch (action) {
                 case "ACCEPT" -> {
-                    if (!orders.acceptOrder(connection, id, actor)) {
+                    if (!orders.acceptOrder(connection, id, actor, paymentMinutes)) {
                         throw new IllegalStateException("Tin không còn bán hoặc không đủ hàng để chấp nhận.");
                     }
                     record(connection, id, actor, old, "PENDING_PAYMENT", null);
@@ -161,6 +177,7 @@ public class TradeService {
                     record(connection, id, actor, old, "CANCELLED", cancelReason);
                 }
                 case "PAY" -> {
+                    SimulatedPaymentService.requireTimeRemaining(connection, order);
                     if ("BANK_TRANSFER".equals(order.getPaymentMethod())) {
                         payments.confirm(connection, order, paymentCode);
                     }
@@ -252,7 +269,7 @@ public class TradeService {
         MarketOrder order = row.order();
         return new OrderView(order.getOrderId().toString(), order.getProductId().toString(), row.productTitle(),
                 row.counterparty(), actor.equals(order.getBuyerId()) ? "BUYER" : "SELLER", order.getStatus(),
-                order.getPaymentMethod(), order.getQuantity(), order.getItemAmount(), order.getCreatedAt());
+                order.getPaymentMethod(), order.getQuantity(), order.getItemAmount(), order.getCreatedAt(), order.getPaymentDueAt());
     }
 
     private static Rating ratingView(Review review) {

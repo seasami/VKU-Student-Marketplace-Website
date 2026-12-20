@@ -1,0 +1,3 @@
+ALTER TABLE user
+  ADD COLUMN google_sub VARCHAR(255) CHARACTER SET ascii COLLATE ascii_bin NULL UNIQUE,
+  ADD COLUMN username_changed_at DATETIME NULL;

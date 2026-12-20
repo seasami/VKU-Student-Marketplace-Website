@@ -13,13 +13,18 @@
     <main id="main-content" tabindex="-1" class="auth-layout">
         <section class="auth-panel" aria-labelledby="login-title">
             <h1 id="login-title">Đăng nhập</h1>
+            <p th:if="${param.googleError != null}" role="alert">Không thể đăng nhập. Hãy dùng tài khoản Google VKU đã xác minh.</p>
+            <a th:if="${googleEnabled}" class="google-signin" href="/oauth2/authorization/google">Tiếp tục với Google VKU</a>
+            <p th:if="${linkEmail != null}">Nhập mật khẩu tài khoản hiện tại để liên kết với <strong th:text="${linkEmail}"></strong>.</p>
+            <p th:if="${adminOnly and linkEmail == null}">Đăng nhập dành cho quản trị viên</p>
             <p class="status" role="status" aria-live="polite" hidden></p>
             <form method="post" data-auth="login">
-                <label>Tên người dùng
+                <input th:if="${linkEmail != null}" type="hidden" name="linkGoogle" value="true">
+                <label th:if="${linkEmail == null}">Tên người dùng
                     <input name="username" autocomplete="username" maxlength="100" required autofocus>
                 </label>
                 <div th:replace="~{layout/fields :: password('password', 'Mật khẩu', 'current-password', null)}"></div>
-                <button type="submit">Đăng nhập</button>
+                <button type="submit" th:text="${linkEmail != null ? 'Liên kết tài khoản' : 'Đăng nhập'}">Đăng nhập</button>
             </form>
             <p class="footnote">Chưa có tài khoản? <a href="/register">Đăng ký tài khoản</a></p>
         </section>

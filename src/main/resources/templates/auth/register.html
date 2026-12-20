@@ -13,8 +13,10 @@
     <main id="main-content" tabindex="-1" class="auth-layout">
         <section class="auth-panel" aria-labelledby="register-title">
             <h1 id="register-title">Đăng ký tài khoản</h1>
-            <p class="intro-copy">Sau khi đăng nhập, hãy hoàn thiện hồ sơ để sử dụng đầy đủ các tính năng.</p>
-            <form method="post" data-auth="register">
+            <a th:if="${googleEnabled}" class="google-signin" href="/oauth2/authorization/google">Đăng ký bằng Google VKU</a>
+            <p th:if="${googleEnabled}">Dùng email Google của trường và hoàn thiện hồ sơ để tạo tài khoản.</p>
+            <p th:if="${localStudents}" class="intro-copy">Sau khi đăng nhập, hãy hoàn thiện hồ sơ để sử dụng đầy đủ các tính năng.</p>
+            <form th:if="${localStudents}" method="post" data-auth="register">
                 <label>Tên người dùng
                     <input name="username" autocomplete="username" maxlength="100" required autofocus>
                 </label>

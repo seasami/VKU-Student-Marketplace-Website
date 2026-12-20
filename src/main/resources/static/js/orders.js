@@ -150,6 +150,9 @@ if (detail) {
             ["Số lượng", order.quantity], ["Tổng tiền", money.format(order.amount)],
             ["Thanh toán mô phỏng", order.paymentMethod === "COD" ? "Tiền mặt (COD)" : "Chuyển khoản"]
         ];
+        if (order.status === "PENDING_PAYMENT" && order.paymentDueAt) {
+            values.push(["Hạn thanh toán", dateTime(order.paymentDueAt)]);
+        }
         if (order.status === "AWAITING_CONFIRMATION" || order.status === "COMPLETED") {
             values.push(["Người mua", result.buyerConfirmed ? "Đã xác nhận" : "Chưa xác nhận"],
                 ["Người bán", result.sellerConfirmed ? "Đã xác nhận" : "Chưa xác nhận"]);

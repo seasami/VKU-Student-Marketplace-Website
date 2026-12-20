@@ -14,6 +14,9 @@ public class MarketOrder {
     private BigDecimal unitPrice;
     private BigDecimal itemAmount;
     private LocalDateTime acceptedAt;
+    private LocalDateTime paymentDueAt;
+
+    public LocalDateTime getPaymentDueAt() { return paymentDueAt; }
     private LocalDateTime paidAt;
     private LocalDateTime buyerConfirmedAt;
     private LocalDateTime sellerConfirmedAt;
@@ -23,7 +26,7 @@ public class MarketOrder {
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
 
-    public MarketOrder(Long orderId, Long productId, Long buyerId, Long sellerId, String status, String paymentMethod, Integer quantity, BigDecimal unitPrice, BigDecimal itemAmount, LocalDateTime acceptedAt, LocalDateTime paidAt, LocalDateTime buyerConfirmedAt, LocalDateTime sellerConfirmedAt, LocalDateTime completedAt, LocalDateTime cancelledAt, String cancelReason, LocalDateTime createdAt, LocalDateTime updatedAt) {
+    public MarketOrder(Long orderId, Long productId, Long buyerId, Long sellerId, String status, String paymentMethod, Integer quantity, BigDecimal unitPrice, BigDecimal itemAmount, LocalDateTime acceptedAt, LocalDateTime paymentDueAt, LocalDateTime paidAt, LocalDateTime buyerConfirmedAt, LocalDateTime sellerConfirmedAt, LocalDateTime completedAt, LocalDateTime cancelledAt, String cancelReason, LocalDateTime createdAt, LocalDateTime updatedAt) {
         this.orderId = orderId;
         this.productId = productId;
         this.buyerId = buyerId;
@@ -34,6 +37,7 @@ public class MarketOrder {
         this.unitPrice = unitPrice;
         this.itemAmount = itemAmount;
         this.acceptedAt = acceptedAt;
+        this.paymentDueAt = paymentDueAt;
         this.paidAt = paidAt;
         this.buyerConfirmedAt = buyerConfirmedAt;
         this.sellerConfirmedAt = sellerConfirmedAt;

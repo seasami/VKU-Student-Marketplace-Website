@@ -145,14 +145,19 @@ public class StudentRepository {
     }
 
     public boolean createStudent(Student student) throws SQLException {
+        try (var connection = DatabaseConnection.getConnection()) {
+            return createStudent(connection, student);
+        }
+    }
+
+    public boolean createStudent(Connection connection, Student student) throws SQLException {
         String sql = """
                 INSERT INTO student (user_id, fullname, gender, dob, student_code, faculty, major, phone, bio)
                 SELECT u.user_id, ?, ?, ?, ?, ?, ?, ?, ?
                 FROM user AS u
                 WHERE u.user_id = ? AND u.role = 'STUDENT'
                 """;
-        try (Connection connection = DatabaseConnection.getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql)) {
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setString(1, student.getFullName());
             statement.setString(2, student.getGender());
             statement.setObject(3, student.getDob());
@@ -168,9 +173,14 @@ public class StudentRepository {
     }
 
     public int update(Student student) throws SQLException {
+        try (var connection = DatabaseConnection.getConnection()) {
+            return update(connection, student);
+        }
+    }
+
+    public int update(Connection connection, Student student) throws SQLException {
         String sql = "UPDATE student SET fullname = ?, gender = ?, dob = ?, student_code = ?, faculty = ?, major = ?, phone = ?, bio = ? WHERE user_id = ?";
-        try (Connection connection = DatabaseConnection.getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql)) {
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setString(1, student.getFullName());
             statement.setString(2, student.getGender());
             statement.setObject(3, student.getDob());

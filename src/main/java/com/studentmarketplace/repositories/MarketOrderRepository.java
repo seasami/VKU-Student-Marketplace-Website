@@ -167,18 +167,40 @@ public class MarketOrderRepository {
         }
     }
 
-    public boolean acceptOrder(Long orderId, Long sellerId) throws SQLException {
-        try (Connection connection = DatabaseConnection.getConnection()) {
-            return acceptOrder(connection, orderId, sellerId);
+    public List<Long> overdue() throws SQLException {
+        try (var connection = DatabaseConnection.getConnection();
+             var statement = connection.prepareStatement("""
+                     SELECT order_id FROM market_order WHERE status='PENDING_PAYMENT'
+                     AND payment_due_at <= NOW() AND paid_at IS NULL
+                     ORDER BY payment_due_at, order_id LIMIT 100
+                     """);
+             var rows = statement.executeQuery()) {
+            List<Long> ids = new ArrayList<>();
+            while (rows.next()) ids.add(rows.getLong(1));
+            return ids;
         }
     }
 
-    public boolean acceptOrder(Connection connection, Long orderId, Long sellerId) throws SQLException {
+    public boolean expire(Connection connection, Long id) throws SQLException {
+        try (var statement = connection.prepareStatement("""
+                UPDATE market_order mo JOIN product p ON p.product_id = mo.product_id
+                SET mo.status = 'EXPIRED',
+                    p.stock_quantity = p.stock_quantity + IF(mo.stock_reserved_on_accept, mo.quantity, 0)
+                WHERE mo.order_id = ? AND mo.status = 'PENDING_PAYMENT'
+                  AND mo.paid_at IS NULL AND mo.payment_due_at <= NOW()
+                """)) {
+            statement.setLong(1, id);
+            return statement.executeUpdate() > 0;
+        }
+    }
+
+    public boolean acceptOrder(Connection connection, Long orderId, Long sellerId, int minutes) throws SQLException {
         String sql = """
                 UPDATE market_order AS mo
                 JOIN product AS p ON p.product_id = mo.product_id
                 SET mo.status = 'PENDING_PAYMENT',
                     mo.accepted_at = CURRENT_TIMESTAMP,
+                    mo.payment_due_at = NOW() + INTERVAL ? MINUTE,
                     mo.stock_reserved_on_accept = TRUE,
                     p.stock_quantity = p.stock_quantity - mo.quantity
                 WHERE mo.order_id = ?
@@ -189,14 +211,15 @@ public class MarketOrderRepository {
                   AND p.stock_quantity >= mo.quantity
                 """;
         try (PreparedStatement statement = connection.prepareStatement(sql)) {
-            statement.setLong(1, orderId);
-            statement.setLong(2, sellerId);
+            statement.setInt(1, minutes);
+            statement.setLong(2, orderId);
+            statement.setLong(3, sellerId);
             return statement.executeUpdate() > 0;
         }
     }
 
     public int confirmCodPayment(Long orderId, Long buyerId) throws SQLException {
-        String sql = "UPDATE market_order SET status = 'PAID_COD', paid_at = CURRENT_TIMESTAMP WHERE order_id = ? AND buyer_id = ? AND payment_method = 'COD' AND status = 'PENDING_PAYMENT' AND paid_at IS NULL";
+        String sql = "UPDATE market_order SET status = 'PAID_COD', paid_at = CURRENT_TIMESTAMP WHERE order_id = ? AND buyer_id = ? AND payment_method = 'COD' AND status = 'PENDING_PAYMENT' AND paid_at IS NULL AND payment_due_at > NOW()";
         try (Connection connection = DatabaseConnection.getConnection();
              PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setLong(1, orderId);
@@ -319,7 +342,7 @@ public class MarketOrderRepository {
         String sql = """
                 UPDATE market_order
                 SET status = IF(payment_method = 'COD', 'PAID_COD', 'PAID_BANK_TRANSFER'), paid_at = CURRENT_TIMESTAMP
-                WHERE order_id = ? AND buyer_id = ? AND status = 'PENDING_PAYMENT' AND paid_at IS NULL
+                WHERE order_id = ? AND buyer_id = ? AND status = 'PENDING_PAYMENT' AND paid_at IS NULL AND payment_due_at > NOW()
                 """;
         try (PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setLong(1, id);
@@ -347,6 +370,7 @@ public class MarketOrderRepository {
                 resultSet.getBigDecimal("unit_price"),
                 resultSet.getBigDecimal("item_amount"), 
                 acceptedAt,
+                resultSet.getObject("payment_due_at", LocalDateTime.class),
                 paidAt,
                 buyerConfirmedAt,
                 sellerConfirmedAt,

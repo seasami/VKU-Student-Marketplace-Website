@@ -37,7 +37,9 @@ public class RegisterController {
 
     @GetMapping(path = {"/register", "/views/register/index.html"}, produces = MediaType.TEXT_HTML_VALUE)
     public ModelAndView showPage() {
-        return new ModelAndView("auth/register");
+        return new ModelAndView("auth/register")
+                .addObject("localStudents", authService.mode.localStudents())
+                .addObject("googleEnabled", authService.mode.googleEnabled());
     }
 
     @GetMapping(path = "/api/auth/register/options", produces = MediaType.APPLICATION_JSON_VALUE)
