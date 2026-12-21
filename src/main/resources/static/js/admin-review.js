@@ -32,7 +32,7 @@ const labels = {
     evidenceRequest: "Yêu cầu bổ sung", recommendation: "Đề xuất kiểm duyệt", evidence: "Bằng chứng", reason: "Lý do", decision: "Quyết định", resolution: "Kết quả", decided: "Ngày xử lý",
     adminName: "Quản trị viên", stock: "Hoàn kho", username: "Tài khoản", role: "Vai trò", email: "Email",
     untilDate: "Khóa đến", fullName: "Họ tên", phone: "Điện thoại", dob: "Ngày sinh", gender: "Giới tính",
-    studentCode: "Mã sinh viên", faculty: "Khoa", major: "Ngành", bio: "Tiểu sử", adminCode: "Mã Admin",
+    studentCode: "Mã sinh viên", faculty: "Khoa", major: "Ngành", bio: "Tiểu sử", adminCode: "Mã Admin", moderatorCode: "Mã kiểm duyệt viên",
     department: "Bộ phận", title: "Nội dung"
 };
 let active, page, version = 0, inspection = 0;

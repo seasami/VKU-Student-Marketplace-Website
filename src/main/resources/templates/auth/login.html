@@ -26,6 +26,7 @@
                 <div th:replace="~{layout/fields :: password('password', 'Mật khẩu', 'current-password', null)}"></div>
                 <button type="submit" th:text="${linkEmail != null ? 'Liên kết tài khoản' : 'Đăng nhập'}">Đăng nhập</button>
             </form>
+            <a th:if="${linkEmail == null}" href="/forgot-password">Quên mật khẩu?</a>
             <p class="footnote">Chưa có tài khoản? <a href="/register">Đăng ký tài khoản</a></p>
         </section>
         <figure class="auth-visual">

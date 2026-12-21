@@ -48,8 +48,7 @@ public class GoogleAccountService {
         }
     }
 
-    public String begin(HttpServletRequest request, OidcIdToken token) throws SQLException {
-        auth.logout(request);
+    private String verifiedEmail(OidcIdToken token) {
         if (!auth.mode.googleEnabled() || !Boolean.TRUE.equals(token.getEmailVerified())
                 || !"vku.udn.vn".equalsIgnoreCase(token.getClaimAsString("hd"))) {
             throw new SecurityException("Cần tài khoản Google VKU.");
@@ -57,12 +56,104 @@ public class GoogleAccountService {
         String email = ValidationUtil.requireVkuEmail(token.getEmail());
         String subject = token.getSubject();
         ValidationUtil.requireText(subject, "Google ID", 255);
+        return email;
+    }
+
+    private static final String LINK = GoogleAccountService.class.getName() + ".settingsLink";
+    private record LinkIntent(Long userId, String state, boolean reset, Instant expires) implements Serializable {}
+    public record LinkStatus(String email, boolean linked, boolean enabled, boolean eligible) {}
+
+    public LinkStatus linkStatus(HttpServletRequest request) throws SQLException {
+        var user = auth.requireActiveAccount(request);
+        if (!"STUDENT".equals(user.getRole())) throw new SecurityException("Chỉ dành cho sinh viên.");
+        var identity = JdbcUtil.inTransaction(c -> users.identity(c, user.getEmail(), false).orElseThrow());
+        return new LinkStatus(user.getEmail(), identity.subject() != null, auth.mode.googleEnabled(),
+                user.getEmail().toLowerCase(java.util.Locale.ROOT).endsWith("@vku.udn.vn"));
+    }
+
+    public void startLink(HttpServletRequest request, String state) throws SQLException {
+        var status = linkStatus(request);
+        if (!status.enabled() || !status.eligible() || status.linked()) {
+            throw new SecurityException("Không thể liên kết tài khoản này.");
+        }
+        request.getSession().setAttribute(LINK, new LinkIntent(auth.getCurrentUserId(request), state, false,
+                Instant.now().plusSeconds(900)));
+    }
+
+    public void startReset(HttpServletRequest request, String state) throws SQLException {
+        if (!auth.mode.localStudents() || !linkStatus(request).linked()) throw new SecurityException("Hãy liên kết Google VKU.");
+        request.getSession().setAttribute(LINK, new LinkIntent(auth.getCurrentUserId(request), state, true,
+                Instant.now().plusSeconds(300)));
+    }
+
+    public boolean isLinkCallback(HttpServletRequest request) {
+        var session = request.getSession(false);
+        return session != null && session.getAttribute(LINK) instanceof LinkIntent intent
+                && intent.state().equals(request.getParameter("state"));
+    }
+
+    public String cancelLink(HttpServletRequest request) {
+        request.getSession().removeAttribute(LINK);
+        return "/account/settings?googleLink=cancelled#google-link";
+    }
+
+    public String finishLink(HttpServletRequest request, OidcIdToken token) throws SQLException {
+        var session = request.getSession(false);
+        var intent = (LinkIntent) session.getAttribute(LINK);
+        session.removeAttribute(LINK);
+        String result = "failed";
+        if (intent != null && intent.state().equals(request.getParameter("state"))
+                && Instant.now().isBefore(intent.expires())) {
+            try {
+                String email = verifiedEmail(token);
+                var user = auth.requireActiveAccount(request);
+                if (!intent.userId().equals(user.getUserId()) || !"STUDENT".equals(user.getRole())) {
+                    throw new SecurityException();
+                }
+                if (!email.equalsIgnoreCase(user.getEmail())) {
+                    result = "mismatch";
+                } else {
+                    JdbcUtil.inTransaction(c -> {
+                        var identity = users.identity(c, email, true).orElseThrow(SecurityException::new);
+                        check(identity, email, token.getSubject());
+                        if (!intent.userId().equals(identity.user().getUserId())
+                                || user.getSessionVersion() != identity.user().getSessionVersion()
+                                || !user.getPasswordHash().equals(identity.user().getPasswordHash())) throw new SecurityException();
+                        if (intent.reset()) {
+                            if (!token.getSubject().equals(identity.subject())) throw new SecurityException();
+                            return null;
+                        }
+                        if (identity.subject() != null) throw new SecurityException();
+                        users.bindGoogle(c, intent.userId(), token.getSubject());
+                        return null;
+                    });
+                    if (intent.reset()) {
+                        auth.googleVerified(request, user);
+                        return "/forgot-password?google";
+                    }
+                    result = "linked";
+                }
+            } catch (IllegalArgumentException | SecurityException e) {
+                result = "failed";
+            } catch (SQLException e) {
+                if (e.getErrorCode() != 1062) throw e;
+                result = "conflict";
+            }
+        }
+        return "/account/settings?googleLink=" + result + "#google-link";
+    }
+
+    public String begin(HttpServletRequest request, OidcIdToken token) throws SQLException {
+        if (isLinkCallback(request)) return finishLink(request, token);
+        auth.logout(request);
+        String email = verifiedEmail(token);
+        String subject = token.getSubject();
         Identity identity = JdbcUtil.inTransaction(c -> users.identity(c, email, false).orElse(null));
         if (identity != null) {
             check(identity, email, subject);
             if (identity.subject() != null && auth.complete(identity.user())) {
                 auth.startSession(request, identity.user());
-                return "/marketplace";
+                return "/index";
             }
         }
         boolean link = identity != null && identity.subject() == null;
@@ -95,7 +186,7 @@ public class GoogleAccountService {
         return new AuthService.LoginOutcome(AuthService.LoginResult.SUCCESS, 0);
     }
 
-    public void finish(HttpServletRequest request, LongFunction<Student> profile) throws SQLException {
+    public void finish(HttpServletRequest request, String password, LongFunction<Student> profile) throws SQLException {
         Pending p = pending(request);
         if (p == null || p.needsPassword()) throw new AuthService.LoginRequiredException();
         Student validated = profile.apply(0L);
@@ -112,8 +203,13 @@ public class GoogleAccountService {
                     if (users.findByUsername(name).isPresent()) {
                         name = name.substring(0, Math.min(91, name.length())) + "_" + UUID.randomUUID().toString().substring(0, 8);
                     }
-                    // Local login is unavailable for accounts created without a password.
-                    User created = new User(null, name, p.email(), "!google", "STUDENT", "ACTIVE", null, null);
+                    String hash = "!google";
+                    if (password != null && !password.isEmpty()) {
+                        if (!auth.mode.localStudents()) throw new SecurityException("Chỉ hỗ trợ đăng nhập Google.");
+                        ValidationUtil.requirePassword(password);
+                        hash = com.studentmarketplace.utilities.PasswordUtil.hashPassword(password);
+                    }
+                    User created = new User(null, name, p.email(), hash, "STUDENT", "ACTIVE", null, null);
                     Long id = users.insert(c, created);
                     users.bindGoogle(c, id, p.subject());
                     if (!students.createStudent(c, profile.apply(id))) throw new SQLException("Không thể tạo hồ sơ.");

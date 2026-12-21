@@ -77,7 +77,13 @@ class GoogleAccountTest {
         assertFalse(auth.isLoggedIn(request));
         var session = (MockHttpSession) request.getSession();
         mvc.perform(get("/student-profile").session(session)).andExpect(status().isOk())
-                .andExpect(content().string(org.hamcrest.Matchers.containsString("Khoa Kinh tế số")));
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("Khoa Kinh tế số")))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("Hoàn tất đăng ký")))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString(email)))
+                .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("name=\"bio\""))));
+        mvc.perform(post("/account/google/switch").session(session).with(csrf()))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(header().string("Location", org.hamcrest.Matchers.containsString("prompt=select_account")));
         mvc.perform(get("/api/students/me").session(session)).andExpect(status().isUnauthorized());
         String profile = """
                 {"fullName":"Mai Anh","gender":"FEMALE","dob":"01/01/2003","studentCode":"VKU001",
@@ -89,11 +95,15 @@ class GoogleAccountTest {
             assertTrue(users.findByEmail(email).isEmpty());
         }
         mvc.perform(put("/api/students/google/profile").session(session).with(csrf())
-                .contentType("application/json").content(profile)).andExpect(status().isOk());
+                .contentType("application/json").content(profile)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.nextPage").value("/index"));
         assertTrue(auth.hasCompletedProfile(request));
         assertEquals("first", users.findByEmail(email).orElseThrow().getUsername());
         mvc.perform(get("/student-profile").session(session)).andExpect(status().isOk())
-                .andExpect(content().string(org.hamcrest.Matchers.containsString("data-rename")));
+                .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("data-rename"))));
+        mvc.perform(get("/account/settings").session(session)).andExpect(status().isOk())
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("data-rename")))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("google-linked")));
         mvc.perform(put("/api/students/me/username").session(session).with(csrf()).contentType("application/json")
                 .content("{\"username\":\"gia_huy_mau\"}")).andExpect(status().isBadRequest());
         try (var pool = Executors.newVirtualThreadPerTaskExecutor()) {
@@ -113,7 +123,7 @@ class GoogleAccountTest {
         }
         mvc.perform(put("/api/students/me/username").session(session).with(csrf()).contentType("application/json")
                 .content("{\"username\":\"another\"}")).andExpect(status().isOk());
-        assertEquals("/marketplace", google.begin(request, token));
+        assertEquals("/index", google.begin(request, token));
         assertEquals("another", auth.getHeaderAccount(request).orElseThrow().username());
     }
 }

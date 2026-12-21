@@ -70,8 +70,8 @@ public class ModerationWorkRepository {
             case "team" -> {
                 if (!admin) throw new SecurityException("Chỉ quản trị viên được xem nhân sự.");
                 yield rows(c, """
-                        SELECT u.user_id id,u.username,u.status,a.fullname,a.department,a.admin_code
-                        FROM user u JOIN admin a USING(user_id) WHERE u.role='MODERATOR'
+                        SELECT u.user_id id,u.username,u.status,u.locked_until,m.fullname,m.department,m.moderator_code
+                        FROM user u JOIN moderator m USING(user_id) WHERE u.role='MODERATOR'
                         """);
             }
             case "performance" -> rows(c, """

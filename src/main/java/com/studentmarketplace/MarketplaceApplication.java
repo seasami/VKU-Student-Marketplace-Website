@@ -37,7 +37,7 @@ public class MarketplaceApplication {
             if (environment.matchesProfiles("prod")) {
                 DatabaseConnection.validateProduction();
                 for (String name : List.of(
-                        "RESEND_API_KEY", "REGISTRATION_EMAIL_FROM", "MARKETPLACE_PAYMENT_KEY")) {
+                        "EMAILJS_SERVICE_ID", "EMAILJS_TEMPLATE_ID", "EMAILJS_PUBLIC_KEY", "EMAILJS_PRIVATE_KEY", "MARKETPLACE_PAYMENT_KEY")) {
                     if (System.getenv(name) == null || System.getenv(name).isBlank()) {
                         throw new IllegalStateException(name);
                     }
@@ -60,19 +60,21 @@ public class MarketplaceApplication {
 
     @Bean
     RegistrationVerification registrationVerification(RegistrationMailer mailer) {
-        return new RegistrationVerification(mailer, Clock.systemUTC());
+        return new RegistrationVerification(mailer, Clock.systemUTC(), Thread::startVirtualThread);
     }
 
     @Bean
-    RegistrationMailer registrationMailer(@Value("${RESEND_API_KEY:}") String apiKey,
-                                          @Value("${REGISTRATION_EMAIL_FROM:}") String sender) {
+    RegistrationMailer registrationMailer(@Value("${EMAILJS_SERVICE_ID:}") String service,
+            @Value("${EMAILJS_TEMPLATE_ID:}") String template,
+            @Value("${EMAILJS_PUBLIC_KEY:}") String publicKey,
+            @Value("${EMAILJS_PRIVATE_KEY:}") String privateKey) {
         var client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
         var factory = new JdkClientHttpRequestFactory(client);
         factory.setReadTimeout(Duration.ofSeconds(10));
         return new RegistrationMailer(RestClient.builder()
-                .baseUrl("https://api.resend.com")
+                .baseUrl("https://api.emailjs.com")
                 .requestFactory(factory)
-                .build(), apiKey, sender);
+                .build(), service, template, publicKey, privateKey);
     }
 
     @Bean

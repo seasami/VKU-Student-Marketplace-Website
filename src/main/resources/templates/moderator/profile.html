@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="vi" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Hồ sơ kiểm duyệt viên · VKU Student Marketplace</title>
+    <link rel="stylesheet" href="/css/marketplace.css">
+    <script type="module" src="/js/marketplace.js"></script>
+    <link rel="stylesheet" th:href="@{/css/storefront.css}">
+    <link rel="stylesheet" th:href="@{/css/admin.css}">
+</head>
+<body class="admin-shell">
+    <aside th:replace="~{admin/sidebar :: navigation('profile')}"></aside>
+    <main id="main-content" tabindex="-1" class="profile-layout account-profile">
+        <div class="profile-heading full-width">
+            <h1>Hồ sơ kiểm duyệt viên</h1>
+            <p>Quản lý thông tin cá nhân và thông tin công tác.</p>
+        </div>
+        <aside class="card profile-account" aria-label="Tài khoản">
+            <form th:replace="~{profile/avatar :: avatarEditor}"></form>
+        </aside>
+        <section class="card" aria-label="Thông tin hồ sơ">
+            <p class="status" role="status" aria-live="polite">Đang tải hồ sơ…</p>
+            <form data-profile="moderators">
+                <fieldset class="profile-fields" aria-labelledby="admin-personal admin-work" disabled>
+                    <h2 class="full-width" id="admin-personal">Thông tin cá nhân</h2>
+                    <label>Họ tên <span class="required-mark" aria-hidden="true">*</span> <input name="fullName" placeholder="Nhập họ tên" autocomplete="name" maxlength="160" required></label>
+                    <label>Giới tính <span class="required-mark" aria-hidden="true">*</span>
+                        <select name="gender" required>
+                            <option value="">Chọn giới tính</option>
+                            <option value="MALE">Nam</option>
+                            <option value="FEMALE">Nữ</option>
+                            <option value="OTHER">Khác</option>
+                        </select>
+                    </label>
+                    <label>Ngày sinh <span class="required-mark" aria-hidden="true">*</span>
+                        <input name="dob" inputmode="numeric" autocomplete="bday" placeholder="dd/MM/yyyy" maxlength="10" pattern="[0-9]{2}/[0-9]{2}/[0-9]{4}" required>
+                    </label>
+                    <label>Số điện thoại <span class="required-mark" aria-hidden="true">*</span>
+                        <input name="phone" placeholder="Nhập số điện thoại" type="tel" autocomplete="tel" maxlength="10" required>
+                    </label>
+                    <h2 class="full-width profile-group" id="admin-work">Thông tin công tác</h2>
+                    <label>Mã kiểm duyệt viên <span class="required-mark" aria-hidden="true">*</span> <input name="moderatorCode" placeholder="Nhập mã kiểm duyệt viên" maxlength="40" required></label>
+                    <label>Phòng ban <span class="required-mark" aria-hidden="true">*</span> <input name="department" placeholder="Nhập phòng ban" maxlength="120" required></label>
+                    <div class="full-width form-actions"><button type="submit">Lưu hồ sơ</button></div>
+                </fieldset>
+            </form>
+        </section>
+    </main>
+</body>
+</html>

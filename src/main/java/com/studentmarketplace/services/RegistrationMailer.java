@@ -1,6 +1,6 @@
 package com.studentmarketplace.services;
 
-import java.util.List;
+import java.util.Map;
 
 import org.springframework.http.MediaType;
 import org.springframework.web.client.RestClient;
@@ -9,24 +9,29 @@ import org.springframework.web.client.RestClientResponseException;
 
 public class RegistrationMailer {
     private final RestClient client;
-    private final String apiKey;
-    private final String sender;
+    private final String service, template, publicKey, privateKey;
 
-    public RegistrationMailer(RestClient client, String apiKey, String sender) {
+    public RegistrationMailer(RestClient client, String service, String template, String publicKey, String privateKey) {
         this.client = client;
-        this.apiKey = apiKey;
-        this.sender = sender;
+        this.service = service;
+        this.template = template;
+        this.publicKey = publicKey;
+        this.privateKey = privateKey;
     }
 
-    public void send(String email, String code) {
-        if (apiKey.isBlank() || sender.isBlank()) {
+    void requireConfigured() {
+        if (service.isBlank() || template.isBlank() || publicKey.isBlank() || privateKey.isBlank()) {
             throw new DeliveryException("Máy chủ chưa được cấu hình gửi email xác nhận.");
         }
-        var message = new EmailMessage(sender, List.of(email), "Mã xác nhận đăng ký VKU Student Marketplace",
-                "Mã xác nhận của bạn là " + code + ". Mã có hiệu lực trong 10 phút.");
+    }
+
+    public void send(String email, String code, String purpose) {
+        requireConfigured();
+        var message = Map.of("service_id", service, "template_id", template, "user_id", publicKey,
+                "accessToken", privateKey, "template_params", Map.of("to_email", email, "code", code,
+                        "purpose", purpose, "minutes", 10));
         try {
-            client.post().uri("/emails")
-                    .headers(headers -> headers.setBearerAuth(apiKey))
+            client.post().uri("/api/v1.0/email/send")
                     .contentType(MediaType.APPLICATION_JSON)
                     .body(message)
                     .retrieve()
@@ -40,7 +45,6 @@ public class RegistrationMailer {
         }
     }
 
-    private record EmailMessage(String from, List<String> to, String subject, String text) {}
 
     public static class DeliveryException extends RuntimeException {
         public DeliveryException(String message) {

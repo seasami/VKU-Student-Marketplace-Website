@@ -66,7 +66,8 @@ public class LoginController {
                     .body(new LoginResult("Tên người dùng hoặc mật khẩu không đúng.", null));
             case ACCOUNT_INACTIVE -> ResponseEntity.status(HttpStatus.FORBIDDEN)
                     .body(new LoginResult("Tài khoản đang bị khóa hoặc đã bị vô hiệu hóa.", null));
-            case SUCCESS -> ResponseEntity.ok(new LoginResult("Đăng nhập thành công.", landingPage(request)));
+            case SUCCESS -> ResponseEntity.ok(new LoginResult("Đăng nhập thành công.",
+                    linking && authService.isLoggedIn(request) ? "/index" : landingPage(request)));
         };
     }
 

@@ -26,7 +26,7 @@ import com.studentmarketplace.utilities.ValidationUtil;
 @RestController
 public class StudentProfileController {
     public record ProfileInput(String fullName, String gender, String dob, String studentCode, String faculty,
-                               String major, String phone, String bio) {}
+                               String major, String phone, String bio, String newPassword, String confirmPassword) {}
 
     public record ProfileView(String userId, StudentService.MyProfile profile) {}
 
@@ -51,8 +51,8 @@ public class StudentProfileController {
         boolean allowed = onboarding || authService.isStudent(request);
         response.setHeader(HttpHeaders.CACHE_CONTROL, CacheControl.noStore().getHeaderValue());
         return new ModelAndView(allowed ? "profile/student" : "redirect:/access-denied")
-                .addObject("showUsername", !onboarding && allowed && authService.hasCompletedProfile(request))
                 .addObject("faculties", StudentService.FACULTIES)
+                .addObject("offerPassword", onboarding && pending.existingId() == null && authService.mode.localStudents())
                 .addObject("pendingEmail", onboarding ? pending.email() : null);
     }
 
@@ -106,10 +106,13 @@ public class StudentProfileController {
 
         if (onboarding) {
             ValidationUtil.requireAge(dob);
-            google.finish(request, accountId -> new Student(accountId, null, null, null, "STUDENT", "ACTIVE", null, null,
+            if (!java.util.Objects.equals(input.newPassword(), input.confirmPassword())) {
+                throw new IllegalArgumentException("Xác nhận mật khẩu không khớp.");
+            }
+            google.finish(request, input.newPassword(), accountId -> new Student(accountId, null, null, null, "STUDENT", "ACTIVE", null, null,
                     input.fullName().strip(), input.gender(), dob, input.studentCode().strip(), input.faculty(),
                     input.major().strip(), input.phone(), bio));
-            return new ProfileResult("Đã hoàn thiện hồ sơ.", "/marketplace");
+            return new ProfileResult("Đã hoàn thiện hồ sơ.", "/index");
         }
         boolean wasComplete = authService.hasCompletedProfile(request);
         boolean updated = studentService.updateProfile(userId, input.fullName().strip(), input.gender(), dob,

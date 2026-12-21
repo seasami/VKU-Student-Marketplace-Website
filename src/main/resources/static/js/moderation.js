@@ -195,6 +195,7 @@ if (adminPanel) {
     function accountRow(account) {
         const { row, actions: actionsCell } = tableRow(account.username, statuses[account.status], account.status,
             `#${account.id} · ${account.email}`, roles[account.role]);
+        row.classList.add("user-row");
         actionsCell.append(button("Chi tiết", () => inspect("accounts", account.id)));
         if (account.current) {
             actionsCell.append(node("p", "Tài khoản đang dùng"));
@@ -232,6 +233,7 @@ if (adminPanel) {
                 }
             }));
         }
+        actions.prepend(actionsCell.firstElementChild);
         actionsCell.append(actions);
         return row;
     }

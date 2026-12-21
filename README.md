@@ -33,8 +33,26 @@ Sao lưu, tạm ngừng ghi và chọn USE marketplace. Chạy các tệp chưa 
 5. 005_administration.sql để thêm tranh chấp, kết quả phân xử, khóa có thời hạn, nhật ký và thông báo. Bản nâng cấp cần ràng buộc chk_market_order_completion của schema cũ. Chạy một lần trước khi bật phiên bản mới.
 
 6. 006_admin_notification_read.sql lưu trạng thái đọc riêng cho từng nhân sự.
-7. 007_moderator.sql bổ sung vai trò MODERATOR, phân công, xác minh tranh chấp và lịch sử xử phạt. Hồ sơ kiểm duyệt viên dùng chung các trường trong bảng admin. Quyền được kiểm tra theo user.role.
+7. 007_moderator.sql bổ sung vai trò MODERATOR, phân công, xác minh tranh chấp và lịch sử xử phạt. Ở phiên bản 007, hồ sơ kiểm duyệt viên còn nằm trong bảng admin. Quyền được kiểm tra theo user.role.
 8. 008_message_image.sql thêm cột lưu ảnh vào bảng message. Chạy trước khi triển khai chức năng gửi ảnh.
+9. 009_moderator_profile.sql tách hồ sơ kiểm duyệt viên. Với database mới đã chạy schema.sql, bỏ qua tất cả migration.
+
+### Nâng cấp từ 008
+
+Sao lưu và dừng các tiến trình ghi trước khi chạy 009. MySQL tự commit các thay đổi cấu trúc. Trước khi nâng cấp, kiểm tra truy vấn này trả về 0 dòng. Nếu có kết quả, rà soát thủ công các tham chiếu cũ trước khi tiếp tục.
+
+~~~sql
+SELECT a.user_id, u.role FROM admin a JOIN user u USING(user_id)
+WHERE u.role <> 'ADMIN' AND (
+    u.role <> 'MODERATOR'
+    OR EXISTS (SELECT 1 FROM withdrawal_request w WHERE w.processed_by=a.user_id)
+    OR EXISTS (SELECT 1 FROM moderation_penalty p WHERE p.revoked_by=a.user_id)
+);
+~~~
+
+Chọn database marketplace và chạy SOURCE database/migrations/009_moderator_profile.sql một lần. Migration giữ nguyên user_id, chuyển admin_code thành moderator_code và tạo hồ sơ trống cho Moderator chưa có hồ sơ. Mã nhân sự và số điện thoại được kiểm tra trùng trong từng bảng hồ sơ. Các phân công báo cáo, hỗ trợ và điều tra tranh chấp tham chiếu user, ứng dụng kiểm tra quyền nhân sự khi phân công. Xử lý rút tiền và thu hồi hình phạt vẫn tham chiếu admin.
+
+Sau khi chạy, đối chiếu số dòng trong moderator với số user có role MODERATOR. Kiểm tra /admin/team bằng Admin và /moderator/profile bằng Moderator. API hồ sơ cá nhân của kiểm duyệt viên là GET /api/moderators/me và PUT /api/moderators/{id}/profile. Hoàn thiện hồ sơ để mở /moderator. Moderator có thể ẩn nội dung, tiếp nhận báo cáo và hỗ trợ, điều tra tranh chấp, khóa sinh viên 1, 3 hoặc 7 ngày. Admin quyết định hoàn tiền và quản lý tài khoản nhân sự.
 
 Trong môi trường phát triển, seeds.sql tạo tài khoản mẫu mod với mật khẩu password123. Không sử dụng tài khoản mẫu trên hệ thống thật. Admin vào /admin/team để tạo và phân công kiểm duyệt viên. Kiểm duyệt viên đăng nhập tại /login, hoàn thiện hồ sơ nếu cần và làm việc tại /moderator.
 
@@ -49,7 +67,7 @@ Cấu hình biến môi trường cho tiến trình Java. Chạy mvn spring-boot
 | SPRING_PROFILES_ACTIVE | dev mặc định, đặt prod khi triển khai |
 | DB_URL | JDBC URL trỏ tới marketplace. Dev mặc định jdbc:mysql://localhost:3306/marketplace?useSSL=false&serverTimezone=UTC |
 | DB_USER, DB_PASSWORD | Tài khoản ứng dụng. Dev mặc định root với mật khẩu trống. Prod từ chối root |
-| RESEND_API_KEY, REGISTRATION_EMAIL_FROM | Khóa Resend và địa chỉ gửi đã xác minh |
+| EMAILJS_SERVICE_ID, EMAILJS_TEMPLATE_ID, EMAILJS_PUBLIC_KEY, EMAILJS_PRIVATE_KEY | EmailJS REST API phía máy chủ. Bật gửi từ ứng dụng ngoài trình duyệt. Đặt To Email là `{{to_email}}`, nội dung là “Mã {{purpose}} của bạn là {{code}}, có hiệu lực {{minutes}} phút.” |
 | MARKETPLACE_PAYMENT_KEY | Khóa bí mật ngẫu nhiên, giữ nguyên qua các lần khởi động và dùng chung trên mọi bản sao |
 | REGISTRATION_EMAIL_VERIFICATION_ENABLED | Bật xác minh bằng true ở dev. Prod luôn yêu cầu xác minh |
 
@@ -65,7 +83,7 @@ Dùng PowerShell 7 và MySQL cục bộ cổng 3306. Đặt DB_USER và DB_PASSW
 ./database/test.ps1 -Mysql 'C:/Program Files/MySQL/MySQL Server 8.0/bin/mysql.exe'
 ~~~
 
-Script tạo database market_test_ với hậu tố ngẫu nhiên, kiểm tra schema mới, kiểm tra nâng cấp 007 và chạy MockMvc. Nếu thiếu các migration cũ, script tạo dữ liệu hạn thanh toán tương ứng sau migration 002. Script xóa database tạm sau khi chạy. Chạy riêng mvn test sẽ bỏ qua bộ tích hợp nếu DB_URL không khớp database thử nghiệm.
+Script tạo database market_test_ với hậu tố ngẫu nhiên, kiểm tra schema mới, kiểm tra nâng cấp 007, chuyển hồ sơ và phân công qua 009 rồi chạy MockMvc. Nếu thiếu các migration cũ, script tạo dữ liệu hạn thanh toán tương ứng sau migration 002. Script xóa database tạm sau khi chạy. Chạy riêng mvn test sẽ bỏ qua bộ tích hợp nếu DB_URL không khớp database thử nghiệm.
 
 ## Đăng nhập Google VKU
 

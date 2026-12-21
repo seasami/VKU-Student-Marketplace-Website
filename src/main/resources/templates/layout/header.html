@@ -39,13 +39,12 @@
                     <span th:replace="~{layout/header :: accountAvatar}"></span>
                     <span class="store-username" th:text="${siteAccount.username}"></span>
                 </summary>
-                <nav class="store-account-menu" aria-label="Tài khoản">
+                <nav class="store-account-menu" th:classappend="${siteAccount.student} ? 'student-menu'" aria-label="Tài khoản">
                     <a th:if="${siteAccount.moderator}" th:href="@{/moderator}">Truy cập trang kiểm duyệt</a>
                     <a th:unless="${siteAccount.student or siteAccount.moderator}" th:href="@{/admin}">Truy cập trang quản trị</a>
                     <a class="mobile-favorites" th:if="${siteAccount.student}" th:href="@{/marketplace/favorites}">Yêu thích</a>
                     <a th:href="@{/marketplace/profile}">Hồ sơ của tôi</a>
-                    <a th:if="${siteAccount.student}" th:href="@{/student-profile#account-settings}">Cài đặt tài khoản</a>
-                    <a th:if="${siteAccount.passwordEnabled and !siteAccount.student}" th:href="@{/account/password}">Đổi mật khẩu</a>
+                    <a th:href="@{/account/settings}">Cài đặt tài khoản</a>
                     <button type="button" data-logout th:data-url="@{/api/auth/logout}"
                             th:data-redirect="@{/login}">Đăng xuất</button>
                     <p class="account-notice" role="status" hidden></p>

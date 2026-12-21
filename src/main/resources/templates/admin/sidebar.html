@@ -11,10 +11,10 @@
             <span th:replace="~{layout/header :: accountAvatar}"></span>
         </summary>
         <div class="store-account-menu">
-            <a th:if="${siteAccount.moderator}" href="/moderator/profile">Hồ sơ kiểm duyệt viên</a>
-            <a th:unless="${siteAccount.moderator}" th:href="@{/admin-profile}" th:attr="aria-current=${section == 'profile' ? 'page' : null}">Hồ sơ quản trị viên</a>
-            <a th:if="${siteAccount.passwordEnabled}" th:href="@{/account/password}"
-               th:attr="aria-current=${section == 'password' ? 'page' : null}">Đổi mật khẩu</a>
+            <a th:href="${siteAccount.moderator} ? @{/moderator/profile} : @{/admin-profile}"
+               th:attr="aria-current=${section == 'profile' ? 'page' : null}">Hồ sơ của tôi</a>
+            <a th:href="@{/account/settings}"
+               th:attr="aria-current=${section == 'settings' or section == 'password' ? 'page' : null}">Cài đặt tài khoản</a>
             <button type="button" data-logout th:data-url="@{/api/auth/logout}" th:data-redirect="@{/login}">Đăng xuất</button>
             <p class="account-notice" role="alert" hidden></p>
         </div>
@@ -25,10 +25,10 @@
     <button type="button" class="admin-menu" aria-controls="admin-links" aria-expanded="false">Menu</button>
     <nav id="admin-links" aria-label="Quản trị">
         <th:block th:unless="${siteAccount.moderator}">
-        <a href="/admin#overview" data-review="overview">Tổng quan</a>
-        <a href="/admin#statistics" data-review="statistics">Báo cáo thống kê</a>
+        <a href="/admin#overview" data-review="overview"><svg th:replace="~{layout/icons :: icon('grid')}"></svg>Tổng quan</a>
+        <a href="/admin#statistics" data-review="statistics"><svg th:replace="~{layout/icons :: icon('chart')}"></svg>Báo cáo thống kê</a>
         <details data-group="management">
-            <summary>Quản lý</summary>
+            <summary><svg th:replace="~{layout/icons :: icon('package')}"></svg>Quản lý</summary>
             <div>
                 <a href="/admin#accounts" data-tab="accounts">Tài khoản</a>
                 <a href="/admin#listings" data-tab="listings">Tin đăng</a>
@@ -37,60 +37,58 @@
             </div>
         </details>
         <details data-group="moderation">
-            <summary>Kiểm duyệt</summary>
+            <summary><svg th:replace="~{layout/icons :: icon('shield')}"></svg>Kiểm duyệt</summary>
             <div>
                 <a href="/admin#reports" data-tab="reports">Báo cáo vi phạm</a>
+                <a href="/admin/team#reviews">Đánh giá</a>
+            </div>
+        </details>
+        <details data-group="admin-support">
+            <summary><svg th:replace="~{layout/icons :: icon('message')}"></svg>Hỗ trợ</summary>
+            <div>
                 <a href="/admin#disputes" data-review="disputes">Tranh chấp</a>
-                <a th:href="@{/marketplace/support}" th:attr="aria-current=${section == 'support' ? 'page' : null}">Hỗ trợ</a>
+                <a th:href="@{/marketplace/support}" th:attr="aria-current=${section == 'support' ? 'page' : null}">Phiếu hỗ trợ</a>
             </div>
         </details>
         <details data-group="system">
-            <summary>Hệ thống</summary>
+            <summary><svg th:replace="~{layout/icons :: icon('sliders')}"></svg>Hệ thống</summary>
             <div>
                 <a th:href="@{/marketplace/wallet}" th:attr="aria-current=${section == 'wallet' ? 'page' : null}">Quản lý tài chính</a>
                 <a href="/admin#audit" data-review="audit">Nhật ký quản trị</a>
             </div>
         </details>
         <details data-group="team">
-            <summary>Nhân sự</summary>
+            <summary><svg th:replace="~{layout/icons :: icon('user')}"></svg>Nhân sự</summary>
             <div>
                 <a href="/admin/team#team">Kiểm duyệt viên</a>
                 <a href="/admin/team#assign">Phân công công việc</a>
                 <a href="/admin/team#performance">Hiệu suất xử lý</a>
                 <a href="/admin/team#audit">Nhật ký kiểm duyệt</a>
                 <a href="/admin/team#history">Quyết định xử phạt</a>
-                <a href="/admin/team#reviews">Đánh giá</a>
             </div>
         </details>
         </th:block>
         <th:block th:if="${siteAccount.moderator}">
-            <a href="/moderator#overview">Tổng quan</a>
+            <a href="/moderator#overview"><svg th:replace="~{layout/icons :: icon('grid')}"></svg>Tổng quan</a>
             <details data-group="moderator-content">
-                <summary>Kiểm duyệt</summary>
+                <summary><svg th:replace="~{layout/icons :: icon('shield')}"></svg>Kiểm duyệt</summary>
                 <div>
                     <a href="/moderator#reports">Báo cáo vi phạm</a>
                     <a href="/moderator#products">Tin đăng</a>
-                    <a href="/moderator#reviews">Đánh giá</a>
+                    <a href="/moderator#reviews">Đánh giá người bán</a>
                     <a href="/moderator#accounts">Tài khoản</a>
                     <a href="/moderator#history">Lịch sử xử phạt</a>
                 </div>
             </details>
             <details data-group="moderator-support">
-                <summary>Hỗ trợ</summary>
+                <summary><svg th:replace="~{layout/icons :: icon('message')}"></svg>Hỗ trợ</summary>
                 <div>
                     <a href="/marketplace/support" th:attr="aria-current=${section == 'support' ? 'page' : null}">Phiếu hỗ trợ</a>
                     <a href="/moderator#disputes">Tranh chấp</a>
                 </div>
             </details>
-            <details data-group="moderator-work">
-                <summary>Công việc</summary>
-                <div>
-                    <a href="/moderator#mine">Đang xử lý</a>
-                    <a href="/moderator#done">Đã xử lý</a>
-                    <a href="/moderator#sent">Đã chuyển Admin</a>
-                    <a href="/moderator#audit">Nhật ký cá nhân</a>
-                </div>
-            </details>
+            <a href="/moderator#mine"><svg th:replace="~{layout/icons :: icon('tasks')}"></svg>Công việc của tôi</a>
+            <a href="/moderator#audit"><svg th:replace="~{layout/icons :: icon('clock')}"></svg>Lịch sử thao tác</a>
         </th:block>
     </nav>
     <script type="module" th:src="@{/js/site.js}"></script>

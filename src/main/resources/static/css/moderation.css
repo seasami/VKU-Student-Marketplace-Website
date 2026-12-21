@@ -30,3 +30,11 @@
 .admin-table .case-detail { white-space: pre-wrap; }
 .admin-table button { font-size: 0.85rem; white-space: normal; }
 .admin-table .marketplace-actions select { margin: 0; }
+
+.admin-table .user-row td { vertical-align: middle; }
+.admin-table .user-row td:first-child { width: 32%; }
+.admin-table .user-row td:nth-child(2) { width: 13%; }
+.user-row .marketplace-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.625rem; }
+.user-row .marketplace-actions select { width: auto; flex: 1 1 9rem; min-width: 0; }
+.user-row .marketplace-actions textarea { order: 1; flex-basis: 100%; margin: 0; }
+.user-row button { margin: 0; }

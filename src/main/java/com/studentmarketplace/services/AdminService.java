@@ -47,15 +47,15 @@ public class AdminService {
 
     public Optional<MyProfile> getMyProfile(HttpServletRequest request, AuthService authService) throws SQLException {
         User account = authService.requireActiveAccount(request);
-        requireStaffRole(account);
+        requireAdminRole(account);
         return repository.findById(account.getUserId())
                 .map(profile -> new MyProfile(profile.getUserId(), profile.getUsername(), profile.getEmail(),
                         profile.getFullName(), profile.getGender(), profile.getDob(), profile.getAdminCode(),
                         profile.getDepartment(), profile.getPhone()));
     }
 
-    private static void requireStaffRole(User account) {
-        if (!"ADMIN".equals(account.getRole()) && !"MODERATOR".equals(account.getRole())) {
+    private static void requireAdminRole(User account) {
+        if (!"ADMIN".equals(account.getRole())) {
             throw new SecurityException("Chỉ tài khoản quản trị viên mới có hồ sơ quản trị viên.");
         }
     }
@@ -94,7 +94,7 @@ public class AdminService {
                                  String department, String phone, HttpServletRequest request, AuthService authService)
             throws SQLException {
         User account = authService.requireAccountOwner(request, userId);
-        requireStaffRole(account);
+        requireAdminRole(account);
 
         if (dob != null) {
             ValidationUtil.requireAge(dob);

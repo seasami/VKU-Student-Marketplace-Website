@@ -16,7 +16,13 @@ public class SecurityConfiguration {
     SecurityFilterChain marketplace(HttpSecurity http, AuthMode mode, GoogleAccountService google) throws Exception {
         if (mode.googleEnabled()) {
             http.oauth2Login(login -> login.loginPage("/login")
-                    .failureUrl("/login?googleError=1")
+                    .failureHandler((request, response, error) -> {
+                        if (google.isLinkCallback(request)) {
+                            response.sendRedirect(google.cancelLink(request));
+                        } else {
+                            response.sendRedirect("/login?googleError=1");
+                        }
+                    })
                     .successHandler((request, response, authentication) -> {
                         var token = ((OidcUser) authentication.getPrincipal()).getIdToken();
                         SecurityContextHolder.clearContext();

@@ -71,10 +71,12 @@ public class AdminReviewRepository {
         return JdbcUtil.inTransaction(c -> {
             var found = rows(c, """
                     SELECT u.username,u.email,u.role,u.status,u.locked_until AS untilDate,u.created_at AS created,
-                           COALESCE(s.fullname,a.fullname) AS fullName,COALESCE(s.phone,a.phone) AS phone,
-                           COALESCE(s.dob,a.dob) AS dob,COALESCE(s.gender,a.gender) AS gender,
-                           s.student_code AS studentCode,s.faculty,s.major,s.bio,a.admin_code AS adminCode,a.department
-                    FROM user u LEFT JOIN student s USING(user_id) LEFT JOIN admin a USING(user_id) WHERE u.user_id=?
+                           COALESCE(s.fullname,a.fullname,m.fullname) AS fullName,COALESCE(s.phone,a.phone,m.phone) AS phone,
+                           COALESCE(s.dob,a.dob,m.dob) AS dob,COALESCE(s.gender,a.gender,m.gender) AS gender,
+                           s.student_code AS studentCode,s.faculty,s.major,s.bio,a.admin_code AS adminCode,
+                           m.moderator_code AS moderatorCode,COALESCE(a.department,m.department) AS department
+                    FROM user u LEFT JOIN student s USING(user_id) LEFT JOIN admin a USING(user_id)
+                    LEFT JOIN moderator m USING(user_id) WHERE u.user_id=?
                     """,id);
             if (found.isEmpty()) throw new IllegalArgumentException("Không tìm thấy tài khoản.");
             return new AccountDetail(found.getFirst(), rows(c, ORDERS + PARTIES +

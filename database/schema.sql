@@ -54,12 +54,30 @@ CREATE TABLE `admin` (
   fullname VARCHAR(160) NULL DEFAULT NULL,
   gender ENUM('MALE','FEMALE','OTHER') NULL DEFAULT 'MALE',
   dob DATE NULL DEFAULT NULL,
+  profile_role ENUM('STUDENT','ADMIN','MODERATOR') NOT NULL DEFAULT 'ADMIN',
   admin_code VARCHAR(40) NULL DEFAULT NULL,
   department VARCHAR(120) NULL DEFAULT NULL,
   phone VARCHAR(10) UNIQUE NULL DEFAULT NULL,
   PRIMARY KEY (user_id),
   UNIQUE KEY uq_admin_code (admin_code),
-  CONSTRAINT fk_admin_user FOREIGN KEY (user_id) REFERENCES user(user_id) ON DELETE CASCADE
+  CONSTRAINT chk_admin_role CHECK (profile_role='ADMIN'),
+  CONSTRAINT fk_admin_profile_user FOREIGN KEY (user_id,profile_role) REFERENCES user(user_id,role) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+CREATE TABLE moderator (
+  user_id BIGINT UNSIGNED NOT NULL,
+  profile_role ENUM('STUDENT','ADMIN','MODERATOR') NOT NULL DEFAULT 'MODERATOR',
+  fullname VARCHAR(160) NULL,
+  gender ENUM('MALE','FEMALE','OTHER') NULL,
+  dob DATE NULL,
+  moderator_code VARCHAR(40) NULL,
+  department VARCHAR(120) NULL,
+  phone VARCHAR(10) NULL,
+  PRIMARY KEY (user_id),
+  UNIQUE KEY uq_moderator_code (moderator_code),
+  UNIQUE KEY uq_moderator_phone (phone),
+  CONSTRAINT chk_moderator_role CHECK (profile_role='MODERATOR'),
+  CONSTRAINT fk_moderator_user FOREIGN KEY (user_id,profile_role) REFERENCES user(user_id,role) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
 CREATE TABLE category (
@@ -443,7 +461,7 @@ CREATE TABLE report (
     OR (target_type = 'REVIEW' AND target_product_id IS NULL AND target_user_id IS NULL AND target_message_id IS NULL AND target_review_id IS NOT NULL)
   ),
   CONSTRAINT fk_report_reporter FOREIGN KEY (reporter_id) REFERENCES user(user_id) ON DELETE RESTRICT,
-  CONSTRAINT fk_report_handler FOREIGN KEY (handled_by) REFERENCES `admin`(user_id) ON DELETE SET NULL,
+  CONSTRAINT fk_report_handler_user FOREIGN KEY (handled_by) REFERENCES user(user_id) ON DELETE SET NULL,
   CONSTRAINT fk_report_target_product FOREIGN KEY (target_product_id) REFERENCES product(product_id) ON DELETE RESTRICT,
   CONSTRAINT fk_report_target_user FOREIGN KEY (target_user_id) REFERENCES user(user_id) ON DELETE RESTRICT,
   CONSTRAINT fk_report_target_message FOREIGN KEY (target_message_id) REFERENCES message(message_id) ON DELETE RESTRICT,
@@ -469,7 +487,7 @@ CREATE TABLE support_ticket (
   UNIQUE KEY uq_support_ticket_id_requester (ticket_id,requester_id),
   UNIQUE KEY uq_support_ticket_id_admin (ticket_id,assigned_admin_id),
   CONSTRAINT fk_support_ticket_requester FOREIGN KEY (requester_id) REFERENCES user(user_id) ON DELETE RESTRICT,
-  CONSTRAINT fk_support_ticket_admin FOREIGN KEY (assigned_admin_id) REFERENCES `admin`(user_id) ON DELETE SET NULL,
+  CONSTRAINT fk_support_ticket_admin_user FOREIGN KEY (assigned_admin_id) REFERENCES user(user_id) ON DELETE SET NULL,
   KEY idx_support_ticket_requester_status (requester_id,status,created_at),
   KEY idx_support_ticket_admin_status (assigned_admin_id,status,created_at)
 ) ENGINE=InnoDB;
@@ -527,7 +545,7 @@ CREATE TABLE order_dispute (
   recommendation TEXT NULL,
   evidence_request TEXT NULL,
   awaiting_evidence BOOLEAN NOT NULL DEFAULT FALSE,
-  CONSTRAINT fk_dispute_investigator FOREIGN KEY (investigator_id) REFERENCES admin(user_id),
+  CONSTRAINT fk_dispute_investigator_user FOREIGN KEY (investigator_id) REFERENCES user(user_id),
   dispute_id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
   order_id BIGINT UNSIGNED NOT NULL,
   opened_by BIGINT UNSIGNED NOT NULL,

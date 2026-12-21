@@ -156,7 +156,7 @@ function render(row, section = page) {
     if (casePages.includes(section)) caseRow(row,card,controls);
     if (section === "accounts" || section === "team") {
         heading(row.username + " · #" + row.id);
-        info(states[row.status],formatDate(row.locked_until),row.fullname,row.admin_code,row.department);
+        info(states[row.status],formatDate(row.locked_until),row.fullname,row.moderator_code,row.department);
         if (section === "accounts") {
             penalty("ACCOUNT","REMIND");
             penalty("ACCOUNT","WARN");
@@ -222,16 +222,24 @@ async function load() {
     const current = ++version;
     if (dialog.open) dialog.close();
     const links = [...document.querySelectorAll("#admin-links a")].filter(a => a.pathname === location.pathname);
-    const selected = links.find(a=>a.hash === location.hash) || links[0];
-    page = selected.hash.slice(1);
+    const tabs = root.querySelector(".work-tabs");
+    const work = moderator && ["#mine", "#done", "#sent"].includes(location.hash);
+    const selected = links.find(a => a.hash === (work ? "#mine" : location.hash)) || links[0];
+    page = (work ? location.hash : selected.hash).slice(1);
+    tabs.hidden = !work;
+    for (const tab of tabs.children) {
+        if (tab.hash === location.hash) tab.setAttribute("aria-current", "page");
+        else tab.removeAttribute("aria-current");
+    }
     for (const a of links) a.removeAttribute("aria-current");
     selected.setAttribute("aria-current","page");
     const group = selected.closest("details");
     if (group) group.open = true;
-    root.querySelector("h1").textContent = selected.textContent;
+    root.querySelector("h1").textContent = selected.textContent.trim();
     create.hidden = root.querySelector("[data-manage]").hidden = page !== "team";
     summary.replaceChildren();
     recent.replaceChildren();
+    if (moderator && page === "audit") summary.append(el("p","Các thao tác kiểm duyệt bạn đã thực hiện, theo thứ tự mới nhất trước."));
     output.replaceChildren();
     rows = [];
     status.textContent = "Đang tải…";

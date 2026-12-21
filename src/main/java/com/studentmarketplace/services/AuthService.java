@@ -13,6 +13,7 @@ import com.studentmarketplace.models.Admin;
 import com.studentmarketplace.models.Student;
 import com.studentmarketplace.models.User;
 import com.studentmarketplace.repositories.AdminRepository;
+import com.studentmarketplace.repositories.ModeratorRepository;
 import com.studentmarketplace.repositories.StudentRepository;
 import com.studentmarketplace.repositories.UserRepository;
 import com.studentmarketplace.utilities.PasswordUtil;
@@ -31,7 +32,7 @@ public class AuthService {
         ACCOUNT_INACTIVE
     }
 
-    private record LoginSession(Long userId, long version) implements Serializable {}
+    private record LoginSession(Long userId, long version, String credential) implements Serializable {}
     public record SessionProfile(String role, boolean completed) {}
 
     public record HeaderAccount(Long userId, String username, boolean student, boolean moderator, boolean passwordEnabled) {}
@@ -52,6 +53,7 @@ public class AuthService {
     private final UserRepository userRepository = new UserRepository();
     private final StudentRepository studentRepository = new StudentRepository();
     private final AdminRepository adminRepository = new AdminRepository();
+    private final ModeratorRepository moderatorRepository = new ModeratorRepository();
     private final RegistrationVerification registrationVerification;
     private final boolean registrationVerificationEnabled;
 
@@ -124,7 +126,8 @@ public class AuthService {
             request.changeSessionId();
         }
         session.removeAttribute(GoogleAccountService.PENDING);
-        session.setAttribute(LOGIN_SESSION, new LoginSession(user.getUserId(), user.getSessionVersion()));
+        session.removeAttribute(GOOGLE_RESET);
+        session.setAttribute(LOGIN_SESSION, snapshot(user));
     }
 
     boolean complete(User user) throws SQLException {
@@ -221,6 +224,68 @@ public class AuthService {
         if (!userService.updatePasswordIfUnchanged(user, newPassword)) {
             throw new IllegalStateException("Mật khẩu hoặc trạng thái tài khoản đã thay đổi. Vui lòng thử lại.");
         }
+        startSession(request, user);
+    }
+
+    private static final String STAFF_RESET = LOGIN_SESSION + ".staffReset";
+    private static final String GOOGLE_RESET = LOGIN_SESSION + ".googleReset";
+    private record Proof(LoginSession account, java.time.Instant until) implements Serializable {}
+
+    private static LoginSession snapshot(User user) {
+        try {
+            var digest = java.security.MessageDigest.getInstance("SHA-256");
+            return new LoginSession(user.getUserId(), user.getSessionVersion(), java.util.HexFormat.of().formatHex(
+                    digest.digest(user.getPasswordHash().getBytes(java.nio.charset.StandardCharsets.UTF_8))));
+        } catch (java.security.NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    void googleVerified(HttpServletRequest request, User user) {
+        request.getSession().setAttribute(GOOGLE_RESET, new Proof(snapshot(user), java.time.Instant.now().plusSeconds(300)));
+    }
+
+    public boolean googleVerified(HttpServletRequest request) throws SQLException {
+        var session = request.getSession(false);
+        return session != null && session.getAttribute(GOOGLE_RESET) instanceof Proof proof
+                && java.time.Instant.now().isBefore(proof.until())
+                && findActiveSessionUser(request).filter(u -> "STUDENT".equals(u.getRole())
+                    && proof.account().equals(snapshot(u))).isPresent();
+    }
+
+    public void requestReset(HttpServletRequest request, String email) throws SQLException {
+        ValidationUtil.requireEmail(email);
+        var user = userRepository.findByEmail(email).filter(u -> staff(u) && ACTIVE.equals(u.getStatus())
+                && email.equalsIgnoreCase(u.getEmail())).orElse(null);
+        var session = request.getSession();
+        synchronized (WebUtils.getSessionMutex(session)) {
+            registrationVerification.sendReset(session, user == null ? email : user.getEmail(), user != null);
+            session.setAttribute(STAFF_RESET, user == null ? null : snapshot(user));
+        }
+    }
+
+    public void resetPassword(HttpServletRequest request, String email, String code, String password) throws SQLException {
+        ValidationUtil.requirePassword(password);
+        var session = request.getSession();
+        synchronized (WebUtils.getSessionMutex(session)) {
+            User user;
+            if (email == null) {
+                if (!mode.localStudents() || !googleVerified(request)) throw new SecurityException("Hãy xác thực lại Google VKU.");
+                user = requireActiveAccount(request);
+                var proof = (Proof) session.getAttribute(GOOGLE_RESET);
+                session.removeAttribute(GOOGLE_RESET);
+                if (!proof.account().equals(snapshot(user))) throw new LoginRequiredException();
+            } else {
+                ValidationUtil.requireEmail(email);
+                registrationVerification.consumeReset(session, email, code);
+                user = userRepository.findByEmail(email).filter(u -> staff(u) && ACTIVE.equals(u.getStatus())
+                        && snapshot(u).equals(session.getAttribute(STAFF_RESET))).orElseThrow(LoginRequiredException::new);
+                session.removeAttribute(STAFF_RESET);
+            }
+            if (!userService.updatePasswordIfUnchanged(user, password)) throw new LoginRequiredException();
+            if (email == null) startSession(request, user);
+            else session.invalidate();
+        }
     }
 
     public Long requireAdmin(HttpServletRequest request, String action) throws SQLException {
@@ -261,7 +326,16 @@ public class AuthService {
             addMissing(missing, profile.getFaculty(), "khoa");
             addMissing(missing, profile.getMajor(), "ngành học");
             addMissing(missing, profile.getPhone(), "số điện thoại");
-        } else if (staff(user)) {
+        } else if (MODERATOR.equals(user.getRole())) {
+            var profile = moderatorRepository.findById(user.getUserId())
+                    .orElseThrow(() -> new ProfileIncompleteException("Chưa có hồ sơ kiểm duyệt viên."));
+            addMissing(missing, profile.fullName(), "họ tên");
+            addMissing(missing, profile.gender(), "giới tính");
+            if (profile.dob() == null) missing.add("ngày sinh");
+            addMissing(missing, profile.moderatorCode(), "mã kiểm duyệt viên");
+            addMissing(missing, profile.department(), "phòng ban");
+            addMissing(missing, profile.phone(), "số điện thoại");
+        } else if (ADMIN.equals(user.getRole())) {
             Admin profile = adminRepository.findById(user.getUserId())
                     .orElseThrow(() -> new ProfileIncompleteException("Tài khoản của bạn chưa có hồ sơ quản trị viên. Hãy cập nhật hồ sơ của mình."));
             addMissing(missing, profile.getFullName(), "họ tên");
@@ -337,7 +411,7 @@ public class AuthService {
         HttpSession session = request.getSession(false);
         if (session != null && session.getAttribute(LOGIN_SESSION) instanceof LoginSession loginSession) {
             return userRepository.findById(loginSession.userId())
-                    .filter(user -> user.getSessionVersion() == loginSession.version());
+                    .filter(user -> snapshot(user).equals(loginSession));
         }
         return Optional.empty();
     }

@@ -20,6 +20,7 @@
     max-width: 98rem;
     margin: 0 auto;
     padding: clamp(1rem, 3vw, 3rem);
+    padding-top: clamp(0.875rem, 1.5vw, 1.25rem);
 }
 .admin-shell .account-layout { max-width: 44rem; }
 .admin-shell h1 { font-size: 1.8rem; letter-spacing: -.025em; margin: 0 0 1.1rem; }
@@ -131,7 +132,7 @@ a.admin-line:hover { text-decoration: underline; }
 .admin-toolbar .notification-count { background: #c63842; border-color: #101c2b; }
 .admin-toolbar .notification-item { grid-template-columns: minmax(0, 1fr) auto; border-radius: .25rem; }
 .admin-toolbar .notification-list li + li { margin-top: .2rem; }
-.admin-toolbar .store-account-menu { min-width: min(14rem, calc(100vw - 2rem)); }
+.admin-toolbar .store-account-menu { min-width: min(10rem, calc(100vw - 2rem)); }
 .admin-toolbar .store-account-menu button { border-top: 1px solid var(--border); color: #963336; }
 .admin-toolbar .store-account-menu [aria-current] { background: #eff6ff; }
 .admin-toolbar .notification-panel { inset-block-start: 100%; }
@@ -157,3 +158,16 @@ a.admin-line:hover { text-decoration: underline; }
 @media (max-width: 38rem) {
     .admin-shell [data-period] { grid-template-columns: repeat(3,minmax(0,1fr)); }
 }
+
+.admin-shell > .account-profile { max-width: 76rem; }
+.admin-shell .profile-heading h1 { margin-bottom: 0; }
+.admin-shell .profile-account .avatar-picker { padding: 0.55rem 1rem; }
+@media (min-width: 54.01rem) and (max-width: 64rem) {
+    .admin-shell .account-profile .profile-fields { grid-template-columns: minmax(0, 1fr); }
+}
+
+#admin-links .icon { width: 1.05rem; height: 1.05rem; vertical-align: -0.18rem; margin-right: 0.55rem; }
+#admin-links details a { padding-left: 2.4rem; }
+.work-tabs { display: flex; flex-wrap: wrap; gap: 0.5rem 1.25rem; border-bottom: 1px solid var(--border); margin-bottom: 1rem; }
+.work-tabs a { padding: 0.6rem 0; color: var(--muted); border-bottom: 3px solid transparent; text-decoration: none; }
+.work-tabs a[aria-current], .work-tabs a:hover { color: var(--accent); border-color: currentColor; }

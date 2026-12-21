@@ -216,11 +216,31 @@ class MarketplaceTest {
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("href=\"/marketplace\"")));
     }
 
+    private void checkSettings(String profile, boolean student) throws Exception {
+        String page = mvc.perform(get(profile).session(session)).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        assertTrue(page.contains("data-avatar-form"));
+        assertTrue(page.contains("href=\"/account/settings\""));
+        assertFalse(page.contains("data-rename"));
+        assertFalse(page.contains("href=\"/account/password\""));
+        String settings = mvc.perform(get("/account/settings").session(session)).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        assertEquals(!student, settings.contains("<strong>Vai trò</strong>"));
+        assertFalse(settings.contains("data-avatar-form"));
+        assertTrue(settings.contains("id=\"password-dialog\""));
+        assertTrue(settings.contains("data-password-form"));
+        assertEquals(student, settings.contains("id=\"rename-dialog\""));
+        assertEquals(student, settings.contains("data-rename"));
+        assertEquals(student, settings.contains("id=\"google-link\""));
+    }
+
     @Test @Order(7) void writesWithSessionToken() throws Exception {
         mvc.perform(get("/js/marketplace.js")).andExpect(status().isOk());
         mvc.perform(get("/marketplace")).andExpect(status().isOk());
         loadToken();
         login("gia_huy_mau", "ChoSinhVien2026!").andExpect(status().isOk());
+        mvc.perform(get("/account/settings")).andExpect(redirectedUrl("/login"));
+        checkSettings("/student-profile", true);
         for (String path : java.util.List.of("/student-profile", "/student-profile/selling", "/student-profile/reviews")) {
             mvc.perform(get(path).session(session)).andExpect(status().isOk())
                     .andExpect(content().string(org.hamcrest.Matchers.containsString("class=\"profile-tabs\"")))
@@ -245,6 +265,7 @@ class MarketplaceTest {
         session = new MockHttpSession();
         loadToken();
         login("quan_tri_mau", "ChoSinhVien2026!").andExpect(status().isOk());
+        checkSettings("/admin-profile", false);
         mvc.perform(post("/api/admin/fee-rules").session(session).header("X-CSRF-TOKEN", token)
                 .contentType("application/json").content("{\"rate\":0.02,\"effectiveFrom\":\"2030-01-01T00:00:00\"}"))
                 .andExpect(status().isCreated());
@@ -448,6 +469,7 @@ class MarketplaceTest {
     @Test @Order(13) void moderatorPermissionsAndCases() throws Exception {
         loadToken();
         login("mod","password123").andExpect(status().isOk()).andExpect(jsonPath("$.nextPage").value("/moderator"));
+        checkSettings("/moderator/profile", false);
         mvc.perform(get("/moderator").session(session)).andExpect(status().isOk());
         mvc.perform(get("/admin").session(session)).andExpect(redirectedUrl("/access-denied"));
         for (String api : java.util.List.of("admin/statistics?from=2026-01-01&to=2026-01-31","admin/accounts",
@@ -480,7 +502,56 @@ class MarketplaceTest {
                 .contentType("application/json").content("""
                         {"username":"mod_test","email":"modtest@example.com","password":"Sample123!","role":"MODERATOR"}
                         """)).andExpect(status().isCreated());
-        assertEquals(1,number("SELECT COUNT(*) FROM user JOIN admin USING(user_id) WHERE username='mod_test' AND role='MODERATOR'"));
+        assertEquals(1,number("SELECT COUNT(*) FROM user JOIN moderator USING(user_id) WHERE username='mod_test' AND role='MODERATOR'"));
+    }
+
+    @Test @Order(19) void separateModeratorProfiles() throws Exception {
+        long admin = adminLogin();
+        long mod = number("SELECT user_id FROM user WHERE username='mod'");
+        assertEquals(0, number("SELECT COUNT(*) FROM admin JOIN user USING(user_id) WHERE role='MODERATOR'"));
+        assertThrows(SQLException.class, () -> execute("INSERT INTO admin(user_id) VALUES (" + mod + ")"));
+        assertThrows(SQLException.class, () -> execute("INSERT INTO moderator(user_id) VALUES (" + admin + ")"));
+        mvc.perform(get("/api/moderators/me").session(session)).andExpect(status().isForbidden());
+        mvc.perform(get("/api/moderation/team").session(session)).andExpect(status().isOk())
+                .andExpect(jsonPath("$[?(@.moderator_code == 'MOD-DEMO')]").isNotEmpty());
+        mvc.perform(get("/api/admin/accounts/" + mod).session(session))
+                .andExpect(jsonPath("$.account.moderatorCode").value("MOD-DEMO"));
+        mvc.perform(post("/api/admin/accounts").session(session).header("X-CSRF-TOKEN",token)
+                .contentType("application/json").content("""
+                        {"username":"mod_profile","email":"modprofile@example.com","password":"Sample123!","role":"MODERATOR"}
+                        """)).andExpect(status().isCreated());
+        long id = number("SELECT user_id FROM moderator JOIN user USING(user_id) WHERE username='mod_profile'");
+        session = new MockHttpSession();
+        loadToken();
+        login("mod_profile","Sample123!").andExpect(jsonPath("$.nextPage").value("/moderator/profile"));
+        mvc.perform(get("/moderator").session(session)).andExpect(redirectedUrl("/moderator/profile"));
+        mvc.perform(get("/moderator/profile").session(session)).andExpect(status().isOk())
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("data-profile=\"moderators\"")));
+        mvc.perform(get("/api/admins/me").session(session)).andExpect(status().isForbidden());
+        String data = """
+                {"fullName":"An Nguyễn","gender":"OTHER","dob":"01/02/2000","moderatorCode":"MOD-TEST",
+                 "department":"Kiểm duyệt","phone":"0900000887"}
+                """;
+        String path = "/api/moderators/" + id + "/profile";
+        mvc.perform(put("/api/moderators/" + mod + "/profile").session(session).header("X-CSRF-TOKEN",token)
+                .contentType("application/json").content(data)).andExpect(status().isForbidden());
+        mvc.perform(put(path).session(session).contentType("application/json").content(data)).andExpect(status().isForbidden());
+        mvc.perform(put(path).session(session).header("X-CSRF-TOKEN",token).contentType("application/json")
+                .content(data.replace("MOD-TEST","MOD-DEMO"))).andExpect(status().isBadRequest());
+        mvc.perform(put(path).session(session).header("X-CSRF-TOKEN",token).contentType("application/json")
+                .content(data)).andExpect(status().isOk()).andExpect(jsonPath("$.nextPage").value("/moderator"));
+        mvc.perform(get("/api/moderators/me").session(session)).andExpect(jsonPath("$.profile.moderatorCode").value("MOD-TEST"));
+        mvc.perform(get("/moderator").session(session)).andExpect(status().isOk())
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("data-moderator=\"true\"")));
+        mvc.perform(post("/api/admin/orders/1/decision").session(session).header("X-CSRF-TOKEN",token)
+                .contentType("application/json").content("{}")).andExpect(status().isForbidden());
+        mvc.perform(delete("/api/admin/accounts/" + buyer).session(session).header("X-CSRF-TOKEN",token))
+                .andExpect(status().isForbidden());
+        session = new MockHttpSession();
+        loadToken();
+        login("gia_huy_mau","ChoSinhVien2026!").andExpect(status().isOk());
+        mvc.perform(get("/api/moderators/me").session(session)).andExpect(status().isForbidden());
+        mvc.perform(get("/api/moderation/accounts").session(session)).andExpect(status().isForbidden());
     }
 
     @Test @Order(15) void sellerReviewsAndSoldListings() throws Exception {
@@ -544,5 +615,33 @@ class MarketplaceTest {
         mvc.perform(get(url).session(session)).andExpect(status().isNotFound());
         mvc.perform(multipart(path).file(file).session(session).header("X-CSRF-TOKEN",token))
                 .andExpect(status().isNotFound());
+    }
+    @Test @Order(20) void moderatorCaseAssignmentsAndStudentLock() throws Exception {
+        loadToken();
+        login("mod","password123").andExpect(status().isOk());
+        long mod = number("SELECT user_id FROM user WHERE username='mod'");
+        execute("INSERT INTO support_ticket(requester_id,subject,description) VALUES (" + buyer + ",'Hỗ trợ','Kiểm thử')");
+        long ticket = number("SELECT MAX(ticket_id) FROM support_ticket");
+        work("SUPPORT/" + ticket,"CLAIM").andExpect(status().isNoContent());
+        mvc.perform(post("/api/admin/support/" + ticket + "/actions").session(session).header("X-CSRF-TOKEN",token)
+                .contentType("application/json").content("""
+                        {"action":"RESOLVE","note":"Đã giải quyết"}
+                        """)).andExpect(status().isNoContent());
+        assertEquals(mod,number("SELECT assigned_admin_id FROM support_ticket WHERE ticket_id=" + ticket));
+        long order = reserve();
+        trades.act(buyer,order,"PAY",null,trades.issuePaymentCode(buyer,order).code());
+        long dispute = claim(order);
+        work("DISPUTE/" + dispute,"CLAIM").andExpect(status().isNoContent());
+        work("DISPUTE/" + dispute,"ESCALATED").andExpect(status().isNoContent());
+        assertEquals(mod,number("SELECT investigator_id FROM order_dispute WHERE decision IS NULL AND dispute_id=" + dispute));
+        mvc.perform(post("/api/moderation/ACCOUNT/" + buyer).session(session).header("X-CSRF-TOKEN",token)
+                .contentType("application/json").content("""
+                        {"action":"LOCK","note":"Vi phạm","days":3}
+                        """)).andExpect(status().isNoContent());
+        assertEquals(1,number("SELECT status='LOCKED' AND locked_until>NOW() FROM user WHERE user_id=" + buyer));
+        long penalty = number("SELECT MAX(audit_id) FROM moderation_penalty WHERE student_id=" + buyer);
+        adminLogin();
+        work("PENALTY/" + penalty,"REVOKE").andExpect(status().isNoContent());
+        assertEquals(1,number("SELECT status='ACTIVE' FROM user WHERE user_id=" + buyer));
     }
 }

@@ -9,6 +9,7 @@ import java.util.Optional;
 import jakarta.servlet.http.HttpServletRequest;
 import com.studentmarketplace.models.User;
 import com.studentmarketplace.repositories.AdminRepository;
+import com.studentmarketplace.repositories.ModeratorRepository;
 import com.studentmarketplace.repositories.DatabaseConnection;
 import com.studentmarketplace.repositories.StudentRepository;
 import com.studentmarketplace.repositories.UserRepository;
@@ -28,6 +29,7 @@ public class UserService {
 
     private final UserRepository repository;
     private final AdminRepository adminRepository = new AdminRepository();
+    private final ModeratorRepository moderatorRepository = new ModeratorRepository();
     private final StudentRepository studentRepository = new StudentRepository();
 
     public UserService() {
@@ -108,13 +110,20 @@ public class UserService {
     }
 
     private void createDefaultProfile(Connection connection, Long userId, String role) throws SQLException {
-        boolean isStudent = student.equals(role);
-        String profileType = isStudent ? "sinh viên" : "quản trị viên";
+        String profileType = switch (role) {
+            case "STUDENT" -> "sinh viên";
+            case "MODERATOR" -> "kiểm duyệt viên";
+            case "ADMIN" -> "quản trị viên";
+            default -> throw new IllegalArgumentException("Vai trò không hợp lệ.");
+        };
         boolean created;
         try {
-            created = isStudent
-                    ? studentRepository.createDefaultProfile(connection, userId)
-                    : adminRepository.createDefaultProfile(connection, userId);
+            created = switch (role) {
+                case "STUDENT" -> studentRepository.createDefaultProfile(connection, userId);
+                case "MODERATOR" -> moderatorRepository.createDefaultProfile(connection, userId);
+                case "ADMIN" -> adminRepository.createDefaultProfile(connection, userId);
+                default -> throw new IllegalArgumentException("Vai trò không hợp lệ.");
+            };
         } catch (SQLException exception) {
             throw new SQLException("Không thể tạo hồ sơ " + profileType + " mặc định khi tạo tài khoản.",
                     exception.getSQLState(), exception.getErrorCode(), exception);
@@ -167,7 +176,9 @@ public class UserService {
         }
 
         String newPasswordHash = PasswordUtil.hashPassword(password);
-        return repository.updatePasswordIfUnchanged(user.getUserId(), currentPasswordHash, newPasswordHash) == 1;
+        if (repository.updatePasswordIfUnchanged(user.getUserId(), currentPasswordHash, newPasswordHash) != 1) return false;
+        user.setPasswordHash(newPasswordHash);
+        return true;
     }
 
     public boolean delete(Long userId, HttpServletRequest request, AuthService authService) throws SQLException {

@@ -3,48 +3,44 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Hồ sơ sinh viên · VKU Student Marketplace</title>
+    <title th:text="${pendingEmail != null ? 'Hoàn thiện hồ sơ sinh viên · VKU Student Marketplace' : 'Hồ sơ sinh viên · VKU Student Marketplace'}">Hồ sơ sinh viên · VKU Student Marketplace</title>
     <link rel="stylesheet" href="/css/marketplace.css">
     <script type="module" src="/js/marketplace.js"></script>
     <link rel="stylesheet" th:href="@{/css/storefront.css}">
 </head>
 <body class="storefront">
     <header th:replace="~{layout/header :: siteHeader}"></header>
-    <main id="main-content" tabindex="-1" class="profile-layout student-profile">
+    <main id="main-content" tabindex="-1" class="profile-layout account-profile" th:classappend="${pendingEmail != null} ? 'google-onboarding'">
         <div class="profile-heading full-width">
-            <h1 th:if="${pendingEmail != null}">Hồ sơ sinh viên</h1>
             <th:block th:if="${pendingEmail == null}">
                 <div th:replace="~{profile/navigation :: tabs('student')}"></div>
             </th:block>
-            <p>Quản lý thông tin cá nhân và thông tin học tập.</p>
-            <p th:if="${pendingEmail != null}">Tạo hồ sơ cho <strong th:text="${pendingEmail}"></strong>. Hoàn tất trong 15 phút.</p>
-            <a th:if="${pendingEmail != null}" href="/oauth2/authorization/google">Chọn tài khoản Google khác</a>
+            <th:block th:if="${pendingEmail != null}">
+                <h1>Hoàn thiện hồ sơ sinh viên</h1>
+                <p>Thông tin này giúp xác nhận bạn là sinh viên VKU và giúp người mua, người bán liên hệ khi giao dịch.</p>
+                <section class="google-confirmation" aria-label="Tài khoản Google">
+                    <span class="account-avatar"><svg th:replace="~{layout/icons :: icon('user')}"></svg></span>
+                    <div>
+                        <strong>Tài khoản Google</strong>
+                        <span th:text="${pendingEmail}"></span>
+                        <span class="verified-email">Đã xác thực email</span>
+                    </div>
+                    <span class="verified-mark" aria-hidden="true">✓</span>
+                    <form th:action="@{/account/google/switch}" method="post">
+                        <button type="submit">Sử dụng tài khoản khác</button>
+                    </form>
+                </section>
+                <p class="hint">Phiên đăng ký có hiệu lực 15 phút kể từ khi xác thực Google.</p>
+            </th:block>
         </div>
-        <aside id="account-settings" class="card student-account" th:if="${pendingEmail == null}" aria-label="Tài khoản">
-            <form th:action="@{/api/account/avatar}" method="post" enctype="multipart/form-data" data-avatar-form>
-                <span th:replace="~{layout/header :: accountAvatar}"></span>
-                <strong th:if="${siteAccount != null}" th:text="${siteAccount.username}"></strong>
-                <span class="hint" id="avatar-help">Ảnh JPEG, PNG · Tối đa 2 MB</span>
-                <label class="secondary avatar-picker">Thay ảnh đại diện
-                    <input name="image" type="file" accept="image/jpeg,image/png" aria-describedby="avatar-help" required>
-                </label>
-                <output data-avatar-name hidden></output>
-                <button class="secondary" type="submit" hidden>Lưu ảnh</button>
-                <button class="secondary" type="button" data-avatar-remove th:hidden="${siteHasAvatar != true}">Gỡ ảnh</button>
-                <p class="account-notice" role="status" data-avatar-status hidden></p>
-            </form>
-            <form th:if="${showUsername}" data-rename>
-                <label>Tên người dùng <span class="required-mark" aria-hidden="true">*</span> <input placeholder="Nhập tên người dùng" name="username" required maxlength="100" disabled></label>
-                <p class="hint" role="status">Được đổi tên người dùng 30 ngày một lần.</p>
-                <button class="secondary" type="submit" disabled>Đổi tên người dùng</button>
-            </form>
-            <a class="settings-password" th:if="${siteAccount != null and siteAccount.passwordEnabled}" th:href="@{/account/password}">Đổi mật khẩu</a>
+        <aside class="card profile-account" th:if="${pendingEmail == null}" aria-label="Ảnh đại diện">
+            <form th:replace="~{profile/avatar :: avatarEditor}"></form>
         </aside>
         <section class="card" th:classappend="${pendingEmail != null} ? 'full-width'" aria-label="Thông tin hồ sơ">
             <p class="status" role="status" aria-live="polite">Đang tải hồ sơ…</p>
             <form data-profile="students" th:attr="data-onboarding=${pendingEmail != null}">
                 <fieldset class="profile-fields" aria-labelledby="student-personal student-study" disabled>
-                    <h2 class="full-width" id="student-personal">Thông tin cá nhân</h2>
+                    <h2 class="full-width" id="student-personal"><th:block th:if="${pendingEmail != null}"><svg th:replace="~{layout/icons :: icon('user')}"></svg></th:block>Thông tin cá nhân</h2>
                     <label>Họ tên <span class="required-mark" aria-hidden="true">*</span> <input name="fullName" placeholder="Nhập họ tên" autocomplete="name" maxlength="160" required></label>
                     <label>Giới tính <span class="required-mark" aria-hidden="true">*</span>
                         <select name="gender" required>
@@ -60,10 +56,10 @@
                     <label>Số điện thoại <span class="required-mark" aria-hidden="true">*</span>
                         <input name="phone" placeholder="Nhập số điện thoại" type="tel" autocomplete="tel" maxlength="10" required>
                     </label>
-                    <label class="full-width">Tiểu sử <span class="hint">(không bắt buộc)</span>
+                    <label th:if="${pendingEmail == null}" class="full-width">Tiểu sử <span class="hint">(không bắt buộc)</span>
                         <textarea name="bio" placeholder="Giới thiệu ngắn về bạn" rows="4" maxlength="500"></textarea>
                     </label>
-                    <h2 class="full-width profile-group" id="student-study">Thông tin học tập</h2>
+                    <h2 class="full-width profile-group" id="student-study"><th:block th:if="${pendingEmail != null}"><svg th:replace="~{layout/icons :: icon('book')}"></svg></th:block>Thông tin học tập</h2>
                     <label>Mã sinh viên <span class="required-mark" aria-hidden="true">*</span> <input name="studentCode" placeholder="Nhập mã sinh viên" maxlength="10" required></label>
                     <label>Khoa <span class="required-mark" aria-hidden="true">*</span>
                         <select name="faculty" required>
@@ -71,8 +67,14 @@
                             <option th:each="faculty : ${faculties}" th:value="${faculty}" th:text="${faculty}"></option>
                         </select>
                     </label>
-                    <label>Ngành học <span class="required-mark" aria-hidden="true">*</span> <input name="major" placeholder="Nhập ngành học" maxlength="120" required></label>
-                    <div class="full-width form-actions"><button type="submit">Lưu hồ sơ</button></div>
+                    <label th:classappend="${pendingEmail != null} ? 'full-width'">Ngành học <span class="required-mark" aria-hidden="true">*</span> <input name="major" placeholder="Nhập ngành học" maxlength="120" required></label>
+                    <th:block th:if="${offerPassword == true}">
+                        <h2 class="full-width">Mật khẩu đăng nhập (không bắt buộc)</h2>
+                        <p class="full-width hint">Để trống nếu bạn chỉ muốn đăng nhập bằng Google VKU.</p>
+                        <label>Mật khẩu mới<input name="newPassword" autocomplete="new-password" type="password" minlength="8" placeholder="Tối thiểu 8 ký tự"></label>
+                        <label>Xác nhận mật khẩu<input name="confirmPassword" autocomplete="new-password" type="password" minlength="8"></label>
+                    </th:block>
+                    <div class="full-width form-actions"><button type="submit" th:text="${pendingEmail != null ? 'Hoàn tất đăng ký' : 'Lưu hồ sơ'}">Lưu hồ sơ</button></div>
                 </fieldset>
             </form>
         </section>

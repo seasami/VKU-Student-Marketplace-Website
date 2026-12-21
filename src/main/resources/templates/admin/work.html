@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="vi" xmlns:th="http://www.thymeleaf.org">
+<html th:fragment="workspace" lang="vi" xmlns:th="http://www.thymeleaf.org">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -15,6 +15,11 @@
     <aside th:replace="~{admin/sidebar :: navigation('work')}"></aside>
     <main id="main-content" tabindex="-1" th:data-actor="${siteAccount.userId}" th:data-moderator="${siteAccount.moderator}" class="work">
         <h1></h1>
+        <nav class="work-tabs" aria-label="Trạng thái công việc" hidden>
+            <a href="#mine">Đang xử lý</a>
+            <a href="#done">Đã xử lý</a>
+            <a href="#sent">Đã chuyển Admin</a>
+        </nav>
         <div data-summary></div>
         <div class="work-controls">
             <label>Tìm kiếm<input type="search" placeholder="Mã, tên hoặc nội dung"></label>

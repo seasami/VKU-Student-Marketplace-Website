@@ -128,7 +128,7 @@ if (passwordForm) {
             passwordForm.closest("[data-password-editor]").hidden = true;
             const success = document.querySelector("[data-password-success]");
             success.hidden = false;
-            success.querySelector("h1").focus();
+            success.querySelector("[tabindex]").focus();
         } catch (error) {
             showNotice(output, error.message, true);
         } finally {

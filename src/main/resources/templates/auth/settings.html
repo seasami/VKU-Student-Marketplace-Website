@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="vi" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Cài đặt tài khoản · VKU Student Marketplace</title>
+    <link rel="stylesheet" th:href="@{/css/marketplace.css}">
+    <link rel="stylesheet" th:href="@{/css/storefront.css}">
+    <link th:if="${siteAccount != null and !siteAccount.student}" rel="stylesheet" th:href="@{/css/admin.css}">
+    <script type="module" src="/js/marketplace.js"></script>
+</head>
+<body th:with="adminView=${siteAccount != null and !siteAccount.student}" th:class="${adminView ? 'admin-shell' : 'storefront'}">
+    <th:block th:unless="${adminView}"><header th:replace="~{layout/header :: siteHeader}"></header></th:block>
+    <th:block th:if="${adminView}"><aside th:replace="~{admin/sidebar :: navigation('settings')}"></aside></th:block>
+    <main id="main-content" tabindex="-1" class="account-settings">
+        <h1>Cài đặt tài khoản</h1>
+        <p class="hint">Quản lý thông tin đăng nhập và bảo mật tài khoản.</p>
+        <section class="card settings-panel">
+            <h2>Thông tin tài khoản</h2>
+            <div class="setting-row">
+                <div>
+                    <strong>Tên người dùng</strong>
+                    <p th:text="${siteAccount.username}"></p>
+                    <p class="hint" th:if="${showUsername}" data-rename-hint role="status">Được đổi 30 ngày một lần.</p>
+                </div>
+                <button th:if="${showUsername}" class="secondary" type="button" aria-haspopup="dialog"
+                        aria-controls="rename-dialog" disabled>Thay đổi</button>
+            </div>
+            <div class="setting-row" th:unless="${siteAccount.student}">
+                <div>
+                    <strong>Vai trò</strong>
+                    <p class="hint" th:text="${siteAccount.moderator ? 'Kiểm duyệt viên' : 'Quản trị viên'}"></p>
+                </div>
+            </div>
+        </section>
+        <section id="google-link" class="card settings-panel" th:if="${googleStatus != null}">
+            <h2>Phương thức đăng nhập</h2>
+            <div class="setting-row">
+                <div>
+                    <strong>Google VKU</strong>
+                    <p th:text="${googleStatus.email}"></p>
+                    <span th:if="${googleStatus.linked}" class="link-state google-linked">Đã liên kết</span>
+                    <span th:unless="${googleStatus.linked}" class="link-state">Chưa liên kết</span>
+                </div>
+                <form th:if="${!googleStatus.linked and googleStatus.eligible and googleStatus.enabled}"
+                      th:action="@{/account/google/link}" method="post">
+                    <button type="submit" class="secondary">Liên kết</button>
+                </form>
+            </div>
+            <form th:if="${allowGoogleReset and googleStatus.linked}" th:action="@{/account/google/reset}" method="post">
+                <p class="hint">Xác thực lại bằng Google VKU để thiết lập mật khẩu mà không cần mật khẩu hiện tại.</p>
+                <button class="secondary" type="submit" th:text="${siteAccount.passwordEnabled ? 'Đặt lại qua Google VKU' : 'Tạo mật khẩu'}"></button>
+            </form>
+            <th:block th:unless="${googleStatus.linked}">
+                <p class="hint" th:if="${allowGoogleReset}">Cần liên kết Google VKU để khôi phục mật khẩu khi quên.</p>
+                <p class="hint" th:unless="${googleStatus.eligible}">Chỉ hỗ trợ liên kết với email đăng ký có đuôi @vku.udn.vn.</p>
+                <p class="hint" th:if="${googleStatus.eligible and !googleStatus.enabled}">Đăng nhập Google chưa được bật trên hệ thống.</p>
+                <p class="hint" th:if="${googleStatus.eligible and googleStatus.enabled}">Chọn tài khoản Google trùng với email VKU ở trên.</p>
+            </th:block>
+            <div role="status" th:switch="${param.googleLink != null ? param.googleLink[0] : ''}">
+                <p th:case="'linked'" class="google-linked" th:if="${googleStatus.linked}">Liên kết thành công. Bạn có thể đăng nhập bằng Google VKU.</p>
+                <p th:case="'mismatch'" class="error">Email Google không trùng với email đăng ký. Vui lòng chọn lại tài khoản.</p>
+                <p th:case="'conflict'" class="error">Tài khoản Google này đã được liên kết.</p>
+                <p th:case="'failed'" class="error">Không thể xác minh tài khoản Google VKU. Vui lòng thử lại.</p>
+                <p th:case="'cancelled'" class="hint">Chưa hoàn tất liên kết. Bạn có thể thử lại.</p>
+            </div>
+        </section>
+        <section class="card settings-panel" th:if="${siteAccount.passwordEnabled}">
+            <h2>Bảo mật</h2>
+            <div class="setting-row">
+                <div>
+                    <strong>Mật khẩu</strong>
+                    <p class="hint">Thay đổi mật khẩu đăng nhập.</p>
+                </div>
+                <button type="button" class="secondary" aria-haspopup="dialog" aria-controls="password-dialog">Đổi mật khẩu</button>
+            </div>
+        </section>
+        <dialog th:if="${showUsername}" id="rename-dialog" class="settings-dialog" aria-labelledby="rename-title">
+            <h2 id="rename-title">Đổi tên người dùng</h2>
+            <form class="account-form" data-rename>
+                <label>Tên người dùng mới
+                    <input placeholder="Nhập tên người dùng mới" name="username" required maxlength="100" autofocus>
+                </label>
+                <p class="hint" role="status">Được đổi 30 ngày một lần.</p>
+                <button type="submit">Lưu thay đổi</button>
+            </form>
+            <button type="button" class="secondary" data-close-dialog>Hủy</button>
+        </dialog>
+        <dialog th:if="${siteAccount.passwordEnabled}" id="password-dialog" class="settings-dialog" aria-label="Đổi mật khẩu">
+            <section data-password-editor>
+                <h2>Đổi mật khẩu</h2>
+                <form th:replace="~{auth/change-password :: passwordForm}"></form>
+                <p class="status account-notice" role="status" data-password-status hidden></p>
+            </section>
+            <section class="password-success" data-password-success hidden>
+                <h2 tabindex="-1">Đổi mật khẩu thành công</h2>
+                <a class="secondary" th:href="@{/index}">Trở về trang chủ</a>
+            </section>
+            <button type="button" class="secondary" data-close-dialog>Đóng</button>
+        </dialog>
+    </main>
+    <th:block th:unless="${adminView}"><footer th:replace="~{layout/footer :: siteFooter}"></footer></th:block>
+</body>
+</html>

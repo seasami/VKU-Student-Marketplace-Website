@@ -243,7 +243,10 @@ START TRANSACTION;
 INSERT INTO user(username,email,password_hash,role)
 SELECT 'mod','mod@example.com','$2a$10$wy8Bna6tzdflNRpTPLRpE.V97kmOY.gVZCXVQYxR015nvdBxnr/x.','MODERATOR'
 WHERE NOT EXISTS (SELECT 1 FROM user WHERE username='mod' OR email='mod@example.com');
-INSERT INTO admin(user_id,fullname,gender,dob,admin_code,department,phone)
+INSERT INTO moderator(user_id,fullname,gender,dob,moderator_code,department,phone)
 SELECT LAST_INSERT_ID(),'Kiểm duyệt viên mẫu','OTHER','2000-01-01','MOD-DEMO','Kiểm duyệt','0900000998'
 WHERE ROW_COUNT()=1;
 COMMIT;
+
+-- Dev: sau khi nạp dữ liệu gốc, chạy SOURCE database/seeds-demo.sql để thêm 10 sinh viên,
+-- 20 sản phẩm, 35 đơn hàng và các tình huống kiểm duyệt, hỗ trợ, đánh giá, rút tiền.

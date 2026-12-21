@@ -198,26 +198,46 @@ if (profileForm) {
     loadProfile();
 }
 
+for (const opener of document.querySelectorAll('.account-settings [aria-haspopup="dialog"]')) {
+    const dialog = document.getElementById(opener.getAttribute("aria-controls"));
+    const form = dialog.querySelector("form");
+    const close = dialog.querySelector("[data-close-dialog]");
+    opener.addEventListener("click", () => dialog.showModal());
+    close.addEventListener("click", () => dialog.close());
+    dialog.addEventListener("close", () => {
+        form.reset();
+        for (const field of form.querySelectorAll("input")) field.setCustomValidity("");
+        const notice = dialog.querySelector("[data-password-status]");
+        if (notice) {
+            notice.hidden = true;
+            dialog.querySelector("[data-password-editor]").hidden = false;
+            dialog.querySelector("[data-password-success]").hidden = true;
+        }
+    });
+}
+
 const rename = document.querySelector("[data-rename]");
 if (rename) {
     const field = rename.elements.namedItem("username");
     const button = rename.querySelector("button");
-    const hint = rename.querySelector(".hint");
+    const hint = document.querySelector("[data-rename-hint]");
+    const opener = document.querySelector('[aria-controls="rename-dialog"]');
+    const notice = rename.querySelector(".hint");
+    opener.addEventListener("click", () => { notice.textContent = hint.textContent; });
     async function username(save) {
         button.disabled = true;
         try {
             const result = await request("/api/students/me/username", save ? "PUT" : "GET",
                 save ? { username: field.value.trim() } : undefined);
-            field.value = result.value;
-            field.disabled = Boolean(result.nextChange);
+            opener.disabled = Boolean(result.nextChange);
             hint.textContent = result.nextChange
                 ? "Có thể đổi tên từ " + result.nextChange + "."
                 : "Được đổi tên người dùng 30 ngày một lần.";
-            if (save && result.nextChange) location.reload();
+            if (save) location.reload();
         } catch (error) {
-            hint.textContent = error.message;
+            (save ? notice : hint).textContent = error.message;
         } finally {
-            button.disabled = field.disabled;
+            button.disabled = false;
         }
     }
     rename.addEventListener("submit", event => {
