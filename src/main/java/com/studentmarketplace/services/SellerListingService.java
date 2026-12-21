@@ -181,7 +181,7 @@ public class SellerListingService {
         ProductImage image = images.findByStoragePath("/listing-images/" + filename)
                 .orElseThrow(ListingNotFoundException::new);
         Product product = products.findById(image.getProductId()).orElseThrow(ListingNotFoundException::new);
-        if (!product.getSellerId().equals(viewer) && products.findAvailableListing(product.getProductId()).isEmpty()) {
+        if (!product.getSellerId().equals(viewer) && products.findPublicListing(product.getProductId()).isEmpty()) {
             throw new ListingNotFoundException();
         }
         Path file = uploadDirectory.resolve(filename);

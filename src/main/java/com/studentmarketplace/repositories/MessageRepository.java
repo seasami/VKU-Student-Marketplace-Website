@@ -13,8 +13,13 @@ import java.util.Optional;
 import com.studentmarketplace.models.Message;
 
 public class MessageRepository {
+    private static final String FIELDS = """
+            SELECT message_id,conversation_id,buyer_id,seller_id,sender_id,body,sent_at,read_at,
+                   image_data IS NOT NULL AS has_image FROM message
+            """;
+
     public List<Message> findByConversationId(Long conversationId) throws SQLException {
-        String sql = "SELECT * FROM message WHERE conversation_id = ? ORDER BY sent_at ASC, message_id ASC";
+        String sql = FIELDS + " WHERE conversation_id = ? ORDER BY sent_at ASC, message_id ASC";
         List<Message> messages = new ArrayList<>();
         try (Connection connection = DatabaseConnection.getConnection();
              PreparedStatement statement = connection.prepareStatement(sql)) {
@@ -29,7 +34,7 @@ public class MessageRepository {
     }
 
     public Optional<Message> findById(Long id) throws SQLException {
-        String sql = "SELECT * FROM message WHERE message_id = ?";
+        String sql = FIELDS + " WHERE message_id = ?";
         try (Connection connection = DatabaseConnection.getConnection();
              PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setLong(1, id);
@@ -48,10 +53,10 @@ public class MessageRepository {
         }
     }
 
-    public int insertForParticipant(Long conversationId, Long sender, String body) throws SQLException {
+    public int insertForParticipant(Long conversationId, Long sender, String body, byte[] image) throws SQLException {
         String sql = """
-                INSERT INTO message (conversation_id, buyer_id, seller_id, sender_id, body)
-                SELECT conversation_id, buyer_id, seller_id, ?, ?
+                INSERT INTO message (conversation_id, buyer_id, seller_id, sender_id, body, image_data)
+                SELECT conversation_id, buyer_id, seller_id, ?, ?, ?
                 FROM conversation
                 WHERE conversation_id = ? AND status = 'OPEN' AND ? IN (buyer_id, seller_id)
                 """;
@@ -59,9 +64,23 @@ public class MessageRepository {
              PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setLong(1, sender);
             statement.setString(2, body);
-            statement.setLong(3, conversationId);
-            statement.setLong(4, sender);
+            statement.setBytes(3, image);
+            statement.setLong(4, conversationId);
+            statement.setLong(5, sender);
             return statement.executeUpdate();
+        }
+    }
+
+    public Optional<byte[]> imageForParticipant(long id, long actor) throws SQLException {
+        try (var connection = DatabaseConnection.getConnection();
+             var query = connection.prepareStatement("""
+                     SELECT image_data FROM message WHERE message_id=? AND ? IN (buyer_id,seller_id)
+                     """)) {
+            query.setLong(1,id);
+            query.setLong(2,actor);
+            try (var result = query.executeQuery()) {
+                return result.next() ? Optional.ofNullable(result.getBytes(1)) : Optional.empty();
+            }
         }
     }
 
@@ -127,7 +146,7 @@ public class MessageRepository {
 
     private Message mapMessage(ResultSet resultSet) throws SQLException {
         LocalDateTime readAt = resultSet.getObject("read_at", LocalDateTime.class);
-        return new Message(
+        Message message = new Message(
                 resultSet.getLong("message_id"),
                 resultSet.getLong("conversation_id"),
                 resultSet.getLong("buyer_id"),
@@ -137,5 +156,7 @@ public class MessageRepository {
                 resultSet.getObject("sent_at", LocalDateTime.class),
                 readAt
         );
+        message.setHasImage(resultSet.getBoolean("has_image"));
+        return message;
     }
 }

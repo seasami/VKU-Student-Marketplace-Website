@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="vi" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Tin của người bán · VKU Student Marketplace</title>
+    <link rel="stylesheet" href="/css/marketplace.css">
+    <link rel="stylesheet" href="/css/listings.css">
+    <link rel="stylesheet" href="/css/storefront.css">
+    <script type="module" src="/js/listings.js"></script>
+</head>
+<body class="storefront">
+    <header th:replace="~{layout/header :: siteHeader}"></header>
+    <main id="main-content" tabindex="-1" class="store-content" data-seller-page th:attr="data-seller-id=${sellerId},data-profile-tab=${profileTab}">
+        <th:block th:if="${profileTab != null}">
+            <div th:replace="~{profile/navigation :: tabs(${profileTab})}"></div>
+        </th:block>
+        <a th:if="${profileTab == null}" class="back-to-list" href="/marketplace">← Danh sách tin đăng</a>
+        <p class="status" role="status">Đang tải tin đăng…</p>
+        <section data-seller-content hidden>
+            <h1 th:if="${profileTab == null}" data-seller-name></h1>
+            <h2 th:if="${profileTab != null}" data-seller-name></h2>
+            <p class="seller-score" data-seller-score></p>
+            <h2 th:text="${profileTab == null ? 'Tin đăng của người bán' : 'Tin đăng của tôi'}">Tin đăng của người bán</h2>
+            <div class="listing-grid" data-seller-listings></div>
+        </section>
+        <section th:replace="~{listings/detail :: reviews}"></section>
+    </main>
+    <footer th:replace="~{layout/footer :: siteFooter}"></footer>
+</body>
+</html>

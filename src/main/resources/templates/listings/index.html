@@ -3,11 +3,11 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title th:text="${storeHome == true ? 'Chợ sinh viên VKU' : 'Tin đăng · VKU Student Marketplace'}">Tin đăng · VKU Student Marketplace</title>
+    <title th:text="${storeHome == true ? 'Trang chủ - VKU Student Marketplace' : 'Tin đăng · VKU Student Marketplace'}">Tin đăng · VKU Student Marketplace</title>
     <link rel="stylesheet" href="/css/marketplace.css">
     <link rel="stylesheet" href="/css/listings.css">
     <link rel="stylesheet" th:href="@{/css/storefront.css(v=6)}">
-    <script type="module" th:src="@{/js/listings.js(v=7)}"></script>
+    <script type="module" th:src="@{/js/listings.js(v=8)}"></script>
 </head>
 <body class="storefront">
     <header th:replace="~{layout/header :: siteHeader}"></header>
@@ -17,7 +17,7 @@
                 <h1 id="home-title">Chợ sinh viên VKU</h1>
                 <p>Tìm giáo trình, thiết bị và đồ dùng ngay trong cộng đồng sinh viên VKU.</p>
                 <div class="hero-actions">
-                    <a class="store-cta" href="#tin-dang">Khám phá sản phẩm
+                    <a class="store-cta" th:href="@{/marketplace}">Khám phá sản phẩm
                         <svg th:replace="~{layout/icons :: icon('arrow-right')}"></svg>
                     </a>
                     <a class="secondary" th:if="${studentViewer}" th:href="@{/marketplace/my-listings(create=true)}">Đăng tin bán</a>
@@ -35,7 +35,7 @@
         <div th:unless="${storeHome == true}" class="store-page-heading">
             <h1>Danh sách tin đăng</h1>
         </div>
-        <div class="store-catalog" id="tin-dang">
+        <div class="store-catalog">
             <div class="filter-slot" data-filter-slot>
             <form class="card listing-filters store-filters" data-listing-filters action="/marketplace" method="get">
                 <div class="filter-heading">
@@ -74,6 +74,14 @@
                         <h2 id="results-title" th:text="${storeHome == true ? 'Tin đăng mới nhất' : 'Kết quả tìm kiếm'}">Kết quả tìm kiếm</h2>
                         <p class="hint" data-result-count hidden></p>
                     </div>
+                    <label th:unless="${storeHome == true}" class="listing-sort">Sắp xếp
+                        <select data-sort>
+                            <option value="newest">Mới nhất</option>
+                            <option value="oldest">Cũ nhất</option>
+                            <option value="price_asc">Giá thấp đến cao</option>
+                            <option value="price_desc">Giá cao đến thấp</option>
+                        </select>
+                    </label>
                     <button class="secondary filter-trigger" type="button" data-open-filters aria-haspopup="dialog" hidden>
                         <svg th:replace="~{layout/icons :: icon('sliders')}"></svg>Bộ lọc
                     </button>

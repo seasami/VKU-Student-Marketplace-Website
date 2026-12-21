@@ -14,12 +14,14 @@ import com.studentmarketplace.repositories.CategoryRepository;
 import com.studentmarketplace.repositories.ProductDetailRepository;
 import com.studentmarketplace.repositories.ProductImageRepository;
 import com.studentmarketplace.repositories.ProductRepository;
+import com.studentmarketplace.repositories.ReviewRepository;
 import com.studentmarketplace.utilities.ValidationUtil;
 
 @Service
 public class MarketplaceService {
     private static final int PAGE_SIZE = 24;
     private static final String[] CONDITIONS = {"NEW", "LIKE_NEW", "GOOD", "FAIR", "FOR_PARTS"};
+    private final ReviewRepository reviews = new ReviewRepository();
     private final ProductRepository products = new ProductRepository();
     private final CategoryRepository categories = new CategoryRepository();
     private final ProductDetailRepository details = new ProductDetailRepository();
@@ -30,10 +32,28 @@ public class MarketplaceService {
     public record ListingCard(String id, String title, BigDecimal price, String condition, String category, Image image) {}
     public record ListingPage(List<ListingCard> listings, List<CategoryOption> categories, int page, boolean hasNext) {}
     public record ListingDetail(ListingCard listing, String description, String seller, int stock,
-                                LocalDate postedOn, ProductDetail details, List<Image> images, boolean ownListing) {}
+                                LocalDate postedOn, ProductDetail details, List<Image> images, boolean ownListing,
+                                String sellerId, boolean sold, ReviewRepository.SellerReviews reviews) {}
+    public record SellerItem(ListingCard listing, boolean sold) {}
+    public record SellerPage(String seller, List<SellerItem> listings, ReviewRepository.SellerReviews reviews) {}
+
+    private boolean sold(ProductRepository.Listing row) {
+        return "SOLD".equals(row.product().getStatus()) || row.product().getStockQuantity() == 0;
+    }
+
+    public Optional<SellerPage> sellerPage(Long sellerId) throws SQLException {
+        var rows = products.publicListingsBySeller(sellerId);
+        if (rows.isEmpty()) return Optional.empty();
+        var items = rows.stream().map(row -> new SellerItem(toCard(row), sold(row))).toList();
+        return Optional.of(new SellerPage(rows.getFirst().sellerName(), items, reviews.sellerReviews(sellerId, false)));
+    }
+
+    public ReviewRepository.SellerReviews allSellerReviews(Long sellerId) throws SQLException {
+        return reviews.sellerReviews(sellerId, true);
+    }
 
     public ListingPage browse(String keyword, String category, String minPrice, String maxPrice,
-                              String condition, String page) throws SQLException {
+                              String condition, String page, String sort) throws SQLException {
         String search = optionalText(keyword);
         if (search != null) {
             ValidationUtil.requireText(search, "Từ khóa", 180);
@@ -56,7 +76,7 @@ public class MarketplaceService {
             throw new IllegalArgumentException("Số trang vượt quá giới hạn.");
         }
         List<ProductRepository.Listing> rows = products.searchListings(search, categoryId, minimum, maximum,
-                selectedCondition, PAGE_SIZE + 1, (requestedPage - 1) * PAGE_SIZE);
+                selectedCondition, sort, PAGE_SIZE + 1, (requestedPage - 1) * PAGE_SIZE);
         return new ListingPage(rows.stream().limit(PAGE_SIZE).map(this::toCard).toList(),
                 categoryOptions(), (int) requestedPage, rows.size() > PAGE_SIZE);
     }
@@ -70,7 +90,7 @@ public class MarketplaceService {
     }
 
     public Optional<ListingDetail> findListing(Long id, Long viewer) throws SQLException {
-        var listing = products.findAvailableListing(id);
+        var listing = products.findPublicListing(id);
         if (listing.isEmpty()) {
             return Optional.empty();
         }
@@ -82,7 +102,8 @@ public class MarketplaceService {
                 .toList();
         return Optional.of(new ListingDetail(toCard(row), product.getDescription(), row.sellerName(),
                 product.getStockQuantity(), product.getCreatedAt().toLocalDate(), detail, gallery,
-                product.getSellerId().equals(viewer)));
+                product.getSellerId().equals(viewer), product.getSellerId().toString(), sold(row),
+                reviews.sellerReviews(product.getSellerId(), false)));
     }
 
     private ListingCard toCard(ProductRepository.Listing row) {

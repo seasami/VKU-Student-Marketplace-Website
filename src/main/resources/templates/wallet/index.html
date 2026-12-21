@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="vi" xmlns:th="http://www.thymeleaf.org">
+<html lang="vi" xmlns:th="http://www.thymeleaf.org" th:with="walletTitle=${studentViewer ? 'Ví của tôi' : 'Quản lý tài chính'}">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Ví mô phỏng · VKU Student Marketplace</title>
+    <title th:text="|${walletTitle} · VKU Student Marketplace|">VKU Student Marketplace</title>
     <link rel="stylesheet" href="/css/marketplace.css">
     <link rel="stylesheet" href="/css/listings.css">
     <link rel="stylesheet" href="/css/orders.css">
@@ -15,7 +15,8 @@
     <th:block th:unless="${adminView}"><header th:replace="~{layout/header :: siteHeader}"></header></th:block>
     <th:block th:if="${adminView}"><aside th:replace="~{admin/sidebar :: navigation('wallet')}"></aside></th:block>
     <main id="main-content" tabindex="-1" class="catalog-layout">
-        <h1>Ví mô phỏng</h1>
+        <h1 th:text="${walletTitle}"></h1>
+        <p class="hint">Các giao dịch trên hệ thống chỉ mang tính mô phỏng, không sử dụng tiền thật.</p>
         <p class="status" role="status">Đang tải thông tin ví…</p>
         <div class="order-columns" th:if="${studentViewer}" data-seller-wallet>
             <section class="card">
@@ -35,7 +36,7 @@
         </div>
         <div class="order-columns" th:unless="${studentViewer}" data-admin-wallet>
             <section class="card">
-                <h2>Yêu cầu rút mô phỏng</h2>
+                <h2>Yêu cầu rút tiền</h2>
                 <label>Trạng thái
                     <select data-withdrawal-filter>
                         <option value="">Tất cả</option><option value="PENDING">Chờ xử lý</option>
@@ -46,12 +47,12 @@
                 <div class="order-stack" data-requests></div>
             </section>
             <section class="card">
-                <h2>Quy tắc phí mô phỏng</h2>
+                <h2>Cấu hình phí sàn</h2>
                 <form class="order-form" data-fee-form>
-                    <label>Tỷ lệ phí (%) <input name="percent" type="number" min="0" max="100" step="0.0001" required></label>
-                    <label>Bắt đầu hiệu lực <input name="effectiveFrom" type="datetime-local"></label>
-                    <label>Kết thúc hiệu lực <input name="effectiveTo" type="datetime-local"></label>
-                    <button type="submit">Thêm quy tắc</button>
+                    <label>Phí giao dịch (%) <input name="percent" type="number" min="0" max="100" step="0.0001" required></label>
+                    <label>Ngày bắt đầu <input name="effectiveFrom" type="datetime-local"></label>
+                    <label>Ngày kết thúc <input name="effectiveTo" type="datetime-local"></label>
+                    <button type="submit">Thêm cấu hình phí</button>
                 </form>
                 <div class="order-stack" data-fees></div>
             </section>

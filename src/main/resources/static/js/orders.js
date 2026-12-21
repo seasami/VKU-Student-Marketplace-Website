@@ -17,6 +17,37 @@ const actions = {
     START_CONFIRMATION: "Bắt đầu xác nhận giao nhận", CONFIRM: "Xác nhận giao nhận"
 };
 
+function orderTone(state) {
+    switch (state) {
+        case "PENDING_SELLER":
+        case "PENDING_PAYMENT": return "pending";
+        case "COMPLETED": return "success";
+        case "DISPUTED":
+        case "CANCELLED":
+        case "REJECTED":
+        case "EXPIRED": return "danger";
+        default: return "active";
+    }
+}
+
+function historyItem(event) {
+    const row = text("li", "");
+    const paid = event.status === "PAID_COD" || event.status === "PAID_BANK_TRANSFER";
+    row.dataset.tone = orderTone(event.status);
+    const marker = text("span", row.dataset.tone === "danger" ? (event.status === "DISPUTED" ? "!" : "×") : "✓");
+    marker.className = "history-marker";
+    marker.setAttribute("aria-hidden", "true");
+    const label = paid ? "Đã thanh toán mô phỏng" : statuses[event.status] || event.status;
+    row.append(marker, text("strong", label), text("time", dateTime(event.at)));
+    if (paid) {
+        row.append(text("p", event.status === "PAID_COD" ? "Phương thức: Tiền mặt (COD)" : "Phương thức: Chuyển khoản"));
+    }
+    if (event.note && !(paid && event.note === "Thanh toán mô phỏng")) {
+        row.append(text("p", event.note));
+    }
+    return row;
+}
+
 function text(tag, value) {
     const node = document.createElement(tag);
     node.textContent = value;
@@ -41,24 +72,86 @@ function dateTime(value) {
 }
 
 if (list) {
+    const filters = list.querySelector(".order-filters");
+    const tabs = list.querySelectorAll("[data-tab]");
+    const groups = {
+        pending: ["PENDING_SELLER", "PENDING_PAYMENT"],
+        active: ["PAID_COD", "PAID_BANK_TRANSFER", "AWAITING_CONFIRMATION", "DISPUTED"],
+        completed: ["COMPLETED"],
+        cancelled: ["CANCELLED", "REJECTED", "EXPIRED"]
+    };
+
+    function orderRow(order, reviewing) {
+        const row = document.createElement("article");
+        row.className = "card manage-row";
+        const body = document.createElement("div");
+        const path = "/marketplace/orders/" + encodeURIComponent(order.id);
+        const meta = text("p", "Mã đơn #" + order.id + " · " + order.counterparty + " · " + money.format(order.amount));
+        meta.className = "listing-meta";
+        body.append(text("h2", order.title), meta);
+        row.append(body);
+        if (reviewing) {
+            const review = order.writtenReview;
+            const stars = text("p", "★".repeat(review.score) + "☆".repeat(5 - review.score));
+            stars.className = "review-score";
+            stars.setAttribute("aria-label", review.score + " trên 5 sao");
+            body.append(stars, text("time", dateTime(review.createdAt)));
+            if (review.comment) body.append(text("p", review.comment));
+        } else {
+            const state = badge(statuses[order.status] || order.status, order.status);
+            state.dataset.tone = orderTone(order.status);
+            row.append(state);
+        }
+        const link = text("a", "Xem chi tiết");
+        link.href = path;
+        row.append(link);
+        if (!reviewing && order.status === "COMPLETED" && !order.reviewed) {
+            const rate = text("a", "Đánh giá");
+            rate.href = path + "#order-review";
+            rate.className = "secondary";
+            row.append(rate);
+        }
+        return row;
+    }
+
+    function render(orders) {
+        const params = new URLSearchParams(location.search);
+        const tab = [...tabs].find(item => item.dataset.tab === params.get("tab")) || tabs[0];
+        for (const item of tabs) {
+            if (item === tab) item.setAttribute("aria-current", "page");
+            else item.removeAttribute("aria-current");
+        }
+        const reviewing = tab.dataset.tab === "reviews";
+        filters.hidden = reviewing;
+        const filter = Object.hasOwn(groups, params.get("status")) ? params.get("status") : "all";
+        for (const button of filters.children) {
+            button.setAttribute("aria-pressed", String(button.dataset.filter === filter));
+        }
+        const role = tab.dataset.tab === "sell" ? "SELLER" : "BUYER";
+        const visible = reviewing
+            ? orders.filter(order => order.writtenReview).sort((a, b) =>
+                dateTimeKey(b.writtenReview.createdAt).localeCompare(dateTimeKey(a.writtenReview.createdAt)))
+            : orders.filter(order => order.role === role && (filter === "all" || groups[filter].includes(order.status)));
+        list.querySelector("[data-orders]").replaceChildren(...visible.map(order => orderRow(order, reviewing)));
+        notify(visible.length ? "" : reviewing ? "Bạn chưa viết đánh giá nào." : "Không có đơn hàng phù hợp.");
+        status.classList.toggle("empty-state", !visible.length);
+    }
+
+    function dateTimeKey(value) {
+        return Array.isArray(value) ? value.map(n => String(n).padStart(2, "0")).join("-") : value;
+    }
+
     request(api).then(orders => {
-        const rows = orders.map(order => {
-            const row = document.createElement("article");
-            row.className = "card manage-row";
-            const body = document.createElement("div");
-            const heading = text("h2", "");
-            const link = text("a", order.title);
-            link.href = `/marketplace/orders/${encodeURIComponent(order.id)}`;
-            heading.append(link);
-            const meta = text("p", `${order.role === "BUYER" ? "Mua" : "Bán"} · ${order.counterparty} · ${money.format(order.amount)}`);
-            meta.className = "listing-meta";
-            body.append(heading, meta);
-            row.append(body, badge(statuses[order.status] || order.status, order.status));
-            return row;
+        filters.addEventListener("click", event => {
+            const button = event.target.closest("[data-filter]");
+            if (!button) return;
+            const url = new URL(location.href);
+            url.searchParams.set("status", button.dataset.filter);
+            history.pushState(null, "", url);
+            render(orders);
         });
-        list.querySelector("[data-orders]").replaceChildren(...rows);
-        notify(orders.length ? "" : "Bạn chưa có giao dịch nào.");
-        status.classList.toggle("empty-state", !orders.length);
+        addEventListener("popstate", () => render(orders));
+        render(orders);
     }).catch(report);
 }
 
@@ -122,7 +215,15 @@ if (detail) {
                 bubble.className = item.mine ? "order-message mine" : "order-message";
                 const meta = text("span", `${item.mine ? "Bạn" : result.order.counterparty} · ${dateTime(item.at)}`);
                 meta.className = "hint";
-                bubble.append(meta, text("p", item.body));
+                bubble.append(meta);
+                if (item.hasImage) {
+                    const image = new Image();
+                    image.src = "/api/marketplace/messages/" + item.id + "/image";
+                    image.alt = "Ảnh tin nhắn";
+                    image.onload = () => { if (scrollToEnd) chat.scrollTop = chat.scrollHeight; };
+                    bubble.append(image);
+                }
+                if (item.body) bubble.append(text("p", item.body));
                 if (!item.mine) {
                     const link = text("a", "Báo cáo tin nhắn");
                     link.href = "/marketplace/report?" + new URLSearchParams({ type: "MESSAGE", messageId: item.id });
@@ -143,6 +244,7 @@ if (detail) {
         const order = result.order;
         detail.querySelector("[data-order-title]").textContent = order.title;
         const orderState = styleBadge(detail.querySelector("[data-trade-status]"), order.status);
+        orderState.dataset.tone = orderTone(order.status);
         orderState.textContent = statuses[order.status] || order.status;
         const evidence = detail.querySelector("[data-evidence]");
         evidence.hidden = true;
@@ -184,14 +286,7 @@ if (detail) {
         }
         if (!result.actions.includes("CANCEL")) cancel.hidden = true;
         const timeline = detail.querySelector("[data-history]");
-        timeline.replaceChildren(...result.history.map(event => {
-            const row = text("li", "");
-            row.append(text("strong", statuses[event.status] || event.status));
-            const meta = text("p", `${dateTime(event.at)}${event.note ? " · " + event.note : ""}`);
-            meta.className = "hint";
-            row.append(meta);
-            return row;
-        }));
+        timeline.replaceChildren(...result.history.map(historyItem));
         renderChat(result);
         const existing = detail.querySelector("[data-saved-review]");
         const received = detail.querySelector("[data-received-review]");
@@ -210,6 +305,10 @@ if (detail) {
             received.append(" ", link);
         }
         area.hidden = false;
+        if (location.hash === "#order-review" && !reviewSection.hidden) {
+            reviewSection.scrollIntoView();
+            history.replaceState(null, "", location.pathname + location.search);
+        }
         notify("");
     }
 

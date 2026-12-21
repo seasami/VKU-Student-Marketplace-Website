@@ -1,3 +1,4 @@
+import { formatDate } from "./dates.js";
 import { request } from "./marketplace.js";
 
 const root = document.querySelector("[data-moderator]");
@@ -115,7 +116,7 @@ function action(kind, id, code, label, extra = {}) {
 function caseRow(row, card, controls) {
     if (urgent(row) && !completed(row)) card.classList.add("urgent");
     card.append(el("h2",kinds[row.kind] + " #" + row.id + " · " + row.title),
-        el("small",[states[row.status],row.handler || "Chưa phân công",row.created,row.assigned && "Tiếp nhận: "+row.assigned,
+        el("small",[states[row.status],row.handler || "Chưa phân công",formatDate(row.created),row.assigned && "Tiếp nhận: "+formatDate(row.assigned),
             row.priority === "URGENT" ? "Khẩn cấp" : row.priority === "HIGH" ? "Ưu tiên cao" : "",
             row.overdue && !completed(row) ? "Quá 24 giờ" : ""].filter(Boolean).join(" · ")),
         el("p",row.kind === "REPORT" ? row.detail.replace(/^(USER|PRODUCT|REVIEW|MESSAGE) · /, (_,type) => ({USER:"Tài khoản",PRODUCT:"Tin đăng",REVIEW:"Đánh giá",MESSAGE:"Tin nhắn"})[type]+" · ") : row.detail));
@@ -155,7 +156,7 @@ function render(row, section = page) {
     if (casePages.includes(section)) caseRow(row,card,controls);
     if (section === "accounts" || section === "team") {
         heading(row.username + " · #" + row.id);
-        info(states[row.status],row.locked_until,row.fullname,row.admin_code,row.department);
+        info(states[row.status],formatDate(row.locked_until),row.fullname,row.admin_code,row.department);
         if (section === "accounts") {
             penalty("ACCOUNT","REMIND");
             penalty("ACCOUNT","WARN");
@@ -183,8 +184,8 @@ function render(row, section = page) {
     }
     if (section === "history") {
         heading("#"+row.id+" · "+penalties[row.action_type]+" · "+row.username);
-        info("Đối tượng #"+row.target_id,row.actor_name,row.created_at,row.detail,
-            row.expires_at && "Hết hạn "+row.expires_at,row.revoked_at && "Đã thu hồi "+row.revoked_at,row.revoke_reason);
+        info("Đối tượng #"+row.target_id,row.actor_name,formatDate(row.created_at),row.detail,
+            row.expires_at && "Hết hạn "+formatDate(row.expires_at),row.revoked_at && "Đã thu hồi "+formatDate(row.revoked_at),row.revoke_reason);
         if (!moderator && !row.revoked_at) controls.append(action("PENALTY",row.id,"REVOKE","Thu hồi"));
     }
     if (section === "performance") {
@@ -194,7 +195,7 @@ function render(row, section = page) {
     }
     if (section === "audit") {
         heading(row.actor_name+" · "+(workActions[row.action_name] || penalties[row.action_name.replace(/^MOD_/,"")] || row.action_name)+" #"+row.target_id);
-        info(row.created_at,row.detail);
+        info(formatDate(row.created_at),row.detail);
     }
     card.append(controls);
     return card;

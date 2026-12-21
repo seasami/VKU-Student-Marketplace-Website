@@ -31,6 +31,11 @@ public class MarketplaceController {
     }
 
     @GetMapping(path = "/", produces = MediaType.TEXT_HTML_VALUE)
+    public ResponseEntity<Void> root(HttpServletRequest request) {
+        return redirect(request, "/index");
+    }
+
+    @GetMapping(path = "/index", produces = MediaType.TEXT_HTML_VALUE)
     public ModelAndView home(HttpServletRequest request, HttpServletResponse response) throws SQLException {
         return page(request, response, "listings/index").addObject("storeHome", true);
     }
@@ -43,6 +48,37 @@ public class MarketplaceController {
     @GetMapping(path = "/marketplace/{id}", produces = MediaType.TEXT_HTML_VALUE)
     public ModelAndView detailPage(HttpServletRequest request, HttpServletResponse response) throws SQLException {
         return page(request, response, "listings/detail");
+    }
+
+    @GetMapping("/marketplace/sellers/{id}")
+    public ModelAndView sellerPage(HttpServletRequest request, HttpServletResponse response) throws SQLException {
+        return page(request, response, "listings/seller");
+    }
+
+    @GetMapping("/api/marketplace/sellers/{id}")
+    public ResponseEntity<?> seller(HttpServletRequest request, @PathVariable("id") String id) throws SQLException {
+        Long sellerId = ValidationUtil.parseId(id);
+        var seller = marketplace.sellerPage(sellerId);
+        if (seller.isEmpty()) {
+            var owner = auth.getHeaderAccount(request)
+                    .filter(account -> account.student() && sellerId.equals(account.userId()));
+            if (owner.isPresent()) {
+                return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(
+                        new MarketplaceService.SellerPage(owner.get().username(), java.util.List.of(),
+                                marketplace.allSellerReviews(sellerId)));
+            }
+        }
+        if (seller.isEmpty()) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                    .body(new ApiExceptionHandler.ApiError("Người bán hiện không có tin đăng công khai."));
+        }
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(seller.get());
+    }
+
+    @GetMapping("/api/marketplace/sellers/{id}/reviews")
+    public ResponseEntity<?> sellerReviews(@PathVariable("id") String id) throws SQLException {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                .body(marketplace.allSellerReviews(ValidationUtil.parseId(id)));
     }
 
     @GetMapping("/marketplace/profile")
@@ -61,9 +97,10 @@ public class MarketplaceController {
             @RequestParam(name = "minPrice", required = false) String minPrice,
             @RequestParam(name = "maxPrice", required = false) String maxPrice,
             @RequestParam(name = "condition", required = false) String condition,
-            @RequestParam(name = "page", required = false) String page) throws SQLException {
+            @RequestParam(name = "page", required = false) String page,
+            @RequestParam(name = "sort", defaultValue = "newest") String sort) throws SQLException {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())
-                .body(marketplace.browse(keyword, category, minPrice, maxPrice, condition, page));
+                .body(marketplace.browse(keyword, category, minPrice, maxPrice, condition, page, sort));
     }
 
     @GetMapping(path = "/api/marketplace/listings/{id}", produces = MediaType.APPLICATION_JSON_VALUE)

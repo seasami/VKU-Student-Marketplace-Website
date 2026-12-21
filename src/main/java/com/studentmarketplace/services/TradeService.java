@@ -52,9 +52,10 @@ public class TradeService {
     }
 
     public record OrderView(String id, String productId, String title, String counterparty, String role, String status,
-                            String paymentMethod, int quantity, BigDecimal amount, LocalDateTime createdAt, LocalDateTime paymentDueAt) {}
+                            String paymentMethod, int quantity, BigDecimal amount, LocalDateTime createdAt, LocalDateTime paymentDueAt,
+                            boolean reviewed, MarketOrderRepository.WrittenReview writtenReview) {}
     public record Event(String status, String note, LocalDateTime at) {}
-    public record ChatMessage(String id, String body, boolean mine, LocalDateTime at) {}
+    public record ChatMessage(String id, String body, boolean hasImage, boolean mine, LocalDateTime at) {}
     public record Rating(String id, int score, String comment) {}
     public record Detail(OrderView order, List<Event> history, List<ChatMessage> messages, Rating rating, Rating receivedRating,
                          boolean canMessage, List<String> actions, boolean buyerConfirmed, boolean sellerConfirmed,
@@ -115,7 +116,7 @@ public class TradeService {
         var thread = conversations.findForOrder(order);
         var chat = thread.isEmpty() ? List.<ChatMessage>of() :
                 messages.findByConversationId(thread.get().getConversationId()).stream()
-                        .map(message -> new ChatMessage(message.getMessageId().toString(), message.getBody(),
+                        .map(message -> new ChatMessage(message.getMessageId().toString(), message.getBody(), message.hasImage(),
                                 actor.equals(message.getSenderId()), message.getSentAt()))
                         .toList();
         var ratings = reviews.findByOrderId(id);
@@ -345,7 +346,8 @@ public class TradeService {
         MarketOrder order = row.order();
         return new OrderView(order.getOrderId().toString(), order.getProductId().toString(), row.productTitle(),
                 row.counterparty(), actor.equals(order.getBuyerId()) ? "BUYER" : "SELLER", order.getStatus(),
-                order.getPaymentMethod(), order.getQuantity(), order.getItemAmount(), order.getCreatedAt(), order.getPaymentDueAt());
+                order.getPaymentMethod(), order.getQuantity(), order.getItemAmount(), order.getCreatedAt(), order.getPaymentDueAt(),
+                row.reviewed(), row.writtenReview());
     }
 
     private static Rating ratingView(Review review) {

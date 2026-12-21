@@ -1,3 +1,4 @@
+import { formatDate } from "./dates.js";
 import { request } from "./marketplace.js";
 import { icon } from "./ui.js";
 
@@ -34,7 +35,7 @@ function itemLink(item) {
     const sentAt = Array.isArray(item.createdAt)
         ? new Date(item.createdAt[0], item.createdAt[1] - 1, ...item.createdAt.slice(2, 6))
         : new Date(item.createdAt);
-    timestamp.textContent = clock.format(sentAt);
+    timestamp.textContent = menu.closest(".admin-toolbar") ? formatDate(item.createdAt) : clock.format(sentAt);
     text.append(title, product, timestamp);
     if (!menu.closest(".admin-toolbar")) link.append(icon(item.kind === "MESSAGE" ? "message" : "package"));
     link.append(text);

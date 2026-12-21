@@ -1,3 +1,4 @@
+import { formatDate, localDateField } from "./dates.js";
 import { request } from "./marketplace.js";
 
 const panel = document.querySelector("[data-review-panel]");
@@ -53,6 +54,7 @@ const actions = {
 const display = (key, value) => {
     if (key === "action" && Object.hasOwn(actions,value)) return actions[value];
     if (value == null) return "—";
+    if (["created","accepted","paid","completed","buyerConfirmed","sellerConfirmed","untilDate","dob","decided","Kỳ"].includes(key)) return formatDate(value);
     if (typeof value === "number" && !["Mã","actorId","target","completedBy"].includes(key)) return numbers.format(value);
     if (["status","Trạng thái","method","role","decision","payment"].includes(key) && Object.hasOwn(values,value)) return values[value];
     return value;
@@ -125,7 +127,7 @@ function overview(data) {
     const periodStats = data.sections["Trong kỳ"][0];
     const sales = data.sections["Giao dịch hoàn thành"][0];
     const days = data.sections["Biến động giao dịch"];
-    status.textContent = "30 ngày gần nhất · " + data.from + " – " + data.to;
+    status.textContent = "30 ngày gần nhất · " + formatDate(data.from) + " – " + formatDate(data.to);
     const summary = element("div", null, "admin-summary");
     for (const [label, value, unit] of [
         ["Giá trị giao dịch", sales["GMV (đ)"], " ₫"],
@@ -147,14 +149,14 @@ function overview(data) {
         for (let i = 0; i < 30; i++, day.setDate(day.getDate() + 1)) {
             const amount = amounts.get(date(day)) ?? 0;
             const bar = element("span");
-            bar.title = date(day) + " · " + numbers.format(amount) + " ₫";
+            bar.title = formatDate(date(day)) + " · " + numbers.format(amount) + " ₫";
             bar.setAttribute("role", "img");
             bar.setAttribute("aria-label", bar.title);
             bar.style.height = (amount / max * 100) + "%";
             bars.append(bar);
         }
         const axis = element("div", null, "admin-axis");
-        axis.append(element("span", data.from), element("span", data.to));
+        axis.append(element("span", formatDate(data.from)), element("span", formatDate(data.to)));
         trend.append(element("p", "Cao nhất trong ngày · " + numbers.format(Math.max(...amounts.values())) + " ₫"), bars, axis);
     } else {
         trend.append(element("p", "Chưa có giao dịch hoàn tất trong 30 ngày qua."));
@@ -183,7 +185,7 @@ function overview(data) {
 }
 
 function statistics(data, params) {
-    status.textContent = data.from + " → " + data.to + " · Tỷ lệ thành công tính trên đơn tạo trong kỳ. GMV và phí tính theo ngày hoàn tất.";
+    status.textContent = formatDate(data.from) + " → " + formatDate(data.to) + " · Tỷ lệ thành công tính trên đơn tạo trong kỳ. GMV và phí tính theo ngày hoàn tất.";
     for (const link of period.querySelectorAll("[data-format]")) {
         link.href = api + "statistics?" + params + "&format=" + link.dataset.format;
         link.hidden = false;
@@ -349,6 +351,8 @@ if (panel) {
     period.elements.to.value = date(today);
     today.setDate(today.getDate() - 29);
     period.elements.from.value = date(today);
+    localDateField(period.elements.from);
+    localDateField(period.elements.to);
     period.oninput = () => {
         for (const link of period.querySelectorAll("[data-format]")) link.hidden = true;
     };

@@ -14,38 +14,51 @@
     <main id="main-content" tabindex="-1" class="store-content" data-listing-detail>
         <a class="back-to-list" href="/marketplace" data-back-to-list>← Quay lại danh sách tin</a>
         <p class="status" role="status" aria-live="polite">Đang tải tin đăng…</p>
-        <article class="listing-detail store-detail" data-article hidden>
-            <section class="card listing-gallery" aria-label="Ảnh sản phẩm" data-gallery></section>
-            <div class="card detail-info">
+        <article class="card listing-detail store-detail" data-article hidden>
+            <section class="listing-gallery" aria-label="Ảnh sản phẩm">
+                <div data-gallery></div>
+                <button th:if="${studentReady}" type="button" class="secondary product-favorite"
+                        data-favorite-button aria-label="Lưu vào yêu thích" aria-pressed="false" disabled>
+                    <svg th:replace="~{layout/icons :: icon('heart')}"></svg>
+                </button>
+            </section>
+            <div class="detail-info">
                 <p class="listing-meta" data-category></p>
                 <h1 data-title></h1>
                 <dl class="listing-facts" data-facts></dl>
+                <div class="listing-seller">
+                    <span class="seller-avatar" data-seller-avatar aria-hidden="true"></span>
+                    <div>
+                        <span class="listing-meta">Người bán</span>
+                        <a class="seller-link" data-seller></a>
+                        <span class="seller-score" data-seller-score></span>
+                    </div>
+                </div>
             </div>
-            <aside class="card store-purchase" aria-label="Mua hàng và liên hệ">
+            <aside class="store-purchase" aria-label="Mua hàng và liên hệ">
                 <p class="listing-price" data-price></p>
+                <strong class="sold-label" data-sold hidden>Đã bán</strong>
                 <form th:if="${studentViewer}" class="purchase-form" data-purchase-form hidden>
                     <label>Số lượng <input name="quantity" type="number" min="1" value="1" required></label>
-                    <label>Thanh toán mô phỏng
+                    <label>Phương thức thanh toán
                         <select name="paymentMethod">
                             <option value="COD">Tiền mặt (COD)</option>
                             <option value="BANK_TRANSFER">Chuyển khoản</option>
                         </select>
                     </label>
                     <button type="submit">Gửi yêu cầu mua</button>
-                    <button class="store-cta" type="button" data-add-to-cart>Thêm vào giỏ hàng</button>
+                    <button class="secondary cart-action" type="button" data-add-to-cart>Thêm vào giỏ hàng</button>
                 </form>
                 <div class="store-detail-actions">
-                    <a th:if="${guestViewer}" class="store-cta" href="/login" data-guest-purchase>Thêm vào giỏ hàng</a>
+                    <a th:if="${guestViewer}" class="secondary cart-action" href="/login" data-guest-purchase>Thêm vào giỏ hàng</a>
                     <a th:if="${guestViewer}" class="secondary" href="/login" data-guest-message>Nhắn người bán</a>
                     <button th:if="${studentViewer}" class="secondary" type="button" data-start-chat hidden>Nhắn người bán</button>
-                    <button th:if="${studentReady}" type="button" class="secondary"
-                            data-favorite-button aria-pressed="false" disabled>Lưu vào yêu thích</button>
-                    <a th:unless="${guestViewer}" data-report-listing hidden>Báo cáo tin</a>
+                    <a th:unless="${guestViewer}" data-report-listing hidden>Báo cáo tin đăng</a>
                     <a th:unless="${guestViewer}" data-report-seller hidden>Báo cáo người bán</a>
                 </div>
             </aside>
-            <section class="card store-description" aria-labelledby="description-title">
-                <h2 id="description-title">Mô tả</h2>
+            <section class="store-description" aria-labelledby="description-title">
+                <h2 id="description-title">Mô tả sản phẩm</h2>
                 <p class="listing-description" data-description></p>
                 <section data-specifications hidden>
                     <h2>Thông tin bổ sung</h2>
@@ -53,6 +66,13 @@
                 </section>
             </section>
         </article>
+        <section id="reviews" class="card seller-reviews" th:fragment="reviews" data-reviews hidden>
+            <h2>Đánh giá người bán</h2>
+            <p class="hint" data-review-summary></p>
+            <div data-review-items></div>
+            <p role="status" class="error" data-review-error hidden></p>
+            <button type="button" class="secondary" data-all-reviews hidden>Tất cả đánh giá</button>
+        </section>
     </main>
     <footer th:replace="~{layout/footer :: siteFooter}"></footer>
 </body>

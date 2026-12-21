@@ -13,15 +13,22 @@ import com.studentmarketplace.models.MarketOrder;
 import com.studentmarketplace.utilities.JdbcUtil;
 
 public class ConversationRepository {
-    public record ConversationSummary(Conversation conversation, String title, String counterparty, long unreadCount) {}
+    public record ConversationSummary(Conversation conversation, String title, String counterparty, boolean avatar, String preview,
+                                      java.time.LocalDateTime latest, long unreadCount) {}
 
     private static final String CONVERSATION_SUMMARIES = """
             SELECT c.*, p.title, other.username AS counterparty,
+                   EXISTS(SELECT 1 FROM user_avatar a WHERE a.user_id=other.user_id) AS avatar,
+                   CASE WHEN last_msg.image_data IS NOT NULL THEN 'Ảnh' ELSE LEFT(last_msg.body,100) END AS preview,
+                   last_msg.sent_at AS latest,
                    (SELECT COUNT(*) FROM message m WHERE m.conversation_id = c.conversation_id
                          AND m.sender_id <> ? AND m.read_at IS NULL) AS unread_count
             FROM conversation c
             JOIN product p ON p.product_id = c.product_id
             JOIN user other ON other.user_id = CASE WHEN c.buyer_id = ? THEN c.seller_id ELSE c.buyer_id END
+            LEFT JOIN message last_msg ON last_msg.message_id=(
+                SELECT m.message_id FROM message m WHERE m.conversation_id=c.conversation_id
+                ORDER BY m.sent_at DESC,m.message_id DESC LIMIT 1)
             WHERE (c.buyer_id = ? OR c.seller_id = ?)
             """;
 
@@ -78,8 +85,7 @@ public class ConversationRepository {
 
     public List<ConversationSummary> listForParticipant(Long actor) throws SQLException {
         String sql = CONVERSATION_SUMMARIES + """
-                ORDER BY COALESCE((SELECT MAX(m.sent_at) FROM message m WHERE m.conversation_id = c.conversation_id),
-                                  c.updated_at) DESC, c.conversation_id DESC
+                ORDER BY COALESCE(last_msg.sent_at,c.updated_at) DESC, c.conversation_id DESC
                 """;
         try (Connection connection = DatabaseConnection.getConnection();
              PreparedStatement statement = connection.prepareStatement(sql)) {
@@ -112,6 +118,7 @@ public class ConversationRepository {
 
     private ConversationSummary mapSummary(ResultSet row) throws SQLException {
         return new ConversationSummary(mapConversation(row), row.getString("title"), row.getString("counterparty"),
+                row.getBoolean("avatar"),row.getString("preview"),row.getObject("latest",java.time.LocalDateTime.class),
                 row.getLong("unread_count"));
     }
     public Optional<Conversation> findById(Long id) throws SQLException {

@@ -2,7 +2,7 @@
 <header class="admin-toolbar"
        th:attr="data-csrf=${_csrf.token},data-csrf-header=${_csrf.headerName}">
     <a class="skip-link" href="#main-content">Đến nội dung chính</a>
-    <a class="admin-home" th:href="@{/}">Xem website</a>
+    <a class="admin-home" th:href="@{/index}">Xem website</a>
     <th:block th:if="${siteAccount.moderator}"><details th:replace="~{layout/notifications :: inbox(@{/api/moderator/notifications})}"></details></th:block>
     <th:block th:unless="${siteAccount.moderator}"><details th:replace="~{layout/notifications :: inbox(@{/api/admin/notifications})}"></details></th:block>
     <details class="store-account">
@@ -47,7 +47,7 @@
         <details data-group="system">
             <summary>Hệ thống</summary>
             <div>
-                <a th:href="@{/marketplace/wallet}" th:attr="aria-current=${section == 'wallet' ? 'page' : null}">Ví mô phỏng</a>
+                <a th:href="@{/marketplace/wallet}" th:attr="aria-current=${section == 'wallet' ? 'page' : null}">Quản lý tài chính</a>
                 <a href="/admin#audit" data-review="audit">Nhật ký quản trị</a>
             </div>
         </details>

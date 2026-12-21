@@ -12,25 +12,39 @@ import java.util.Optional;
 import com.studentmarketplace.models.MarketOrder;
 
 public class MarketOrderRepository {
-    public record ListedOrder(MarketOrder order, String productTitle, String counterparty) {}
+    public record WrittenReview(int score, String comment, LocalDateTime createdAt) {}
+    public record ListedOrder(MarketOrder order, String productTitle, String counterparty,
+                              boolean reviewed, WrittenReview writtenReview) {}
 
-    public List<ListedOrder> listForParty(Long userId) throws SQLException {
-        String sql = """
-                SELECT mo.*, p.title AS product_title, other.username AS counterparty
+    private static final String PARTY_ORDERS = """
+                SELECT mo.*, p.title AS product_title, other.username AS counterparty,
+                       r.review_id, r.hidden AS review_hidden, r.rating, r.comment, r.created_at AS reviewed_at
                 FROM market_order mo JOIN product p ON p.product_id = mo.product_id
                 JOIN user other ON other.user_id = IF(mo.buyer_id = ?, mo.seller_id, mo.buyer_id)
+                LEFT JOIN review r ON r.order_id = mo.order_id AND r.reviewer_id = ?
                 WHERE ? IN (mo.buyer_id, mo.seller_id)
-                ORDER BY mo.created_at DESC, mo.order_id DESC
                 """;
+
+    private ListedOrder listedOrder(ResultSet rows) throws SQLException {
+        boolean reviewed = rows.getObject("review_id") != null;
+        WrittenReview written = reviewed && !rows.getBoolean("review_hidden")
+                ? new WrittenReview(rows.getInt("rating"), rows.getString("comment"),
+                        rows.getTimestamp("reviewed_at").toLocalDateTime()) : null;
+        return new ListedOrder(mapMarketOrder(rows), rows.getString("product_title"),
+                rows.getString("counterparty"), reviewed, written);
+    }
+
+    public List<ListedOrder> listForParty(Long userId) throws SQLException {
+        String sql = PARTY_ORDERS + " ORDER BY mo.created_at DESC, mo.order_id DESC";
         List<ListedOrder> result = new ArrayList<>();
         try (Connection connection = DatabaseConnection.getConnection();
              PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setLong(1, userId);
             statement.setLong(2, userId);
+            statement.setLong(3, userId);
             try (ResultSet rows = statement.executeQuery()) {
                 while (rows.next()) {
-                    result.add(new ListedOrder(mapMarketOrder(rows), rows.getString("product_title"),
-                            rows.getString("counterparty")));
+                    result.add(listedOrder(rows));
                 }
             }
         }
@@ -38,20 +52,15 @@ public class MarketOrderRepository {
     }
 
     public Optional<ListedOrder> findForParty(Long id, Long userId) throws SQLException {
-        String sql = """
-                SELECT mo.*, p.title AS product_title, other.username AS counterparty
-                FROM market_order mo JOIN product p ON p.product_id = mo.product_id
-                JOIN user other ON other.user_id = IF(mo.buyer_id = ?, mo.seller_id, mo.buyer_id)
-                WHERE mo.order_id = ? AND ? IN (mo.buyer_id, mo.seller_id)
-                """;
+        String sql = PARTY_ORDERS + " AND mo.order_id = ?";
         try (Connection connection = DatabaseConnection.getConnection();
              PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setLong(1, userId);
-            statement.setLong(2, id);
+            statement.setLong(2, userId);
             statement.setLong(3, userId);
+            statement.setLong(4, id);
             try (ResultSet row = statement.executeQuery()) {
-                return row.next() ? Optional.of(new ListedOrder(mapMarketOrder(row), row.getString("product_title"),
-                        row.getString("counterparty"))) : Optional.empty();
+                return row.next() ? Optional.of(listedOrder(row)) : Optional.empty();
             }
         }
     }

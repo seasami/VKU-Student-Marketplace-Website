@@ -17,6 +17,18 @@
             <h1>Giao dịch của tôi</h1>
             <a class="secondary" href="/marketplace">Duyệt tin đăng</a>
         </div>
+        <nav class="order-tabs" aria-label="Loại giao dịch">
+            <a href="?tab=buy" data-tab="buy">Đơn mua</a>
+            <a href="?tab=sell" data-tab="sell">Đơn bán</a>
+            <a href="?tab=reviews" data-tab="reviews">Đánh giá của tôi</a>
+        </nav>
+        <div class="order-filters" role="group" aria-label="Trạng thái đơn hàng">
+            <button data-filter="all">Tất cả</button>
+            <button data-filter="pending">Chờ xử lý</button>
+            <button data-filter="active">Đang giao dịch</button>
+            <button data-filter="completed">Hoàn thành</button>
+            <button data-filter="cancelled">Đã hủy</button>
+        </div>
         <p class="status" role="status" aria-live="polite">Đang tải giao dịch…</p>
         <div class="manage-list" data-orders></div>
     </main>

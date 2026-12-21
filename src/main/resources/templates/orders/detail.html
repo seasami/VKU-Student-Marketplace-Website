@@ -58,20 +58,21 @@
                     </form>
                 </section>
                 <section class="card">
-                    <h2>Lịch sử trạng thái</h2>
+                    <h2>Lịch sử giao dịch</h2>
                     <ol class="order-history" data-history></ol>
                 </section>
-                <section class="card" data-review-section hidden>
+                <section class="card" id="order-review" data-review-section hidden>
                     <h2>Đánh giá giao dịch</h2>
                     <p data-saved-review hidden></p>
                     <p data-received-review hidden></p>
                     <form class="order-form" data-review-form hidden>
-                        <label>Điểm đánh giá
-                            <select name="rating" required>
-                                <option value="5">5 sao</option><option value="4">4 sao</option>
-                                <option value="3">3 sao</option><option value="2">2 sao</option><option value="1">1 sao</option>
-                            </select>
-                        </label>
+                        <fieldset class="review-stars">
+                            <legend>Điểm đánh giá</legend>
+                            <label th:each="score : ${#numbers.sequence(1, 5)}">
+                                <input type="radio" name="rating" th:value="${score}" th:aria-label="|${score} sao|" required>
+                                <span aria-hidden="true">★</span>
+                            </label>
+                        </fieldset>
                         <label>Nhận xét (không bắt buộc)<textarea name="comment" rows="3" maxlength="1000"></textarea></label>
                         <button type="submit">Gửi đánh giá</button>
                     </form>
@@ -84,7 +85,7 @@
                     <label>Tin nhắn<textarea name="body" rows="3" maxlength="2000" required></textarea></label>
                     <button type="submit">Gửi tin nhắn</button>
                 </form>
-                <p class="hint" data-chat-closed hidden>Cuộc trò chuyện chỉ còn để xem.</p>
+                <p class="hint" data-chat-closed hidden>Cuộc trò chuyện chỉ có thể xem</p>
             </section>
         </div>
     </main>

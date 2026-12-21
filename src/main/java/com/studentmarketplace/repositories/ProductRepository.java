@@ -12,7 +12,7 @@ import java.util.Optional;
 import com.studentmarketplace.models.Product;
 
 public class ProductRepository {
-    private static final String AVAILABLE_LISTINGS = """
+    private static final String LISTING_SELECT = """
             SELECT p.*, c.category_name, seller.username AS seller_name, cover.storage_path, cover.alt_text
             FROM product p
             JOIN category c ON c.category_id = p.category_id AND c.status = 'ACTIVE'
@@ -21,13 +21,25 @@ public class ProductRepository {
                 SELECT i.image_id FROM product_image i WHERE i.product_id = p.product_id
                 ORDER BY i.sort_order, i.image_id LIMIT 1
             )
-            WHERE p.status = 'ACTIVE' AND p.stock_quantity > 0
+            """;
+    private static final String AVAILABLE_LISTINGS = LISTING_SELECT
+            + " WHERE p.status = 'ACTIVE' AND p.stock_quantity > 0";
+    // Accepted orders reserve stock before a sale is complete.
+    private static final String PUBLIC_LISTINGS = LISTING_SELECT + """
+            WHERE (p.status = 'SOLD' OR (p.status = 'ACTIVE' AND (
+                p.stock_quantity > 0 OR (
+                    EXISTS (SELECT 1 FROM market_order o WHERE o.product_id = p.product_id AND o.status = 'COMPLETED')
+                    AND NOT EXISTS (SELECT 1 FROM market_order o WHERE o.product_id = p.product_id
+                        AND o.stock_reserved_on_accept = TRUE AND o.status IN
+                        ('PENDING_PAYMENT','PAID_BANK_TRANSFER','PAID_COD','AWAITING_CONFIRMATION','DISPUTED'))
+                )
+            )))
             """;
 
     public record Listing(Product product, String categoryName, String sellerName, String imagePath, String imageAlt) {}
 
     public List<Listing> searchListings(String keyword, Long categoryId, BigDecimal minPrice, BigDecimal maxPrice,
-                                        String condition, int limit, long offset) throws SQLException {
+                                        String condition, String sort, int limit, long offset) throws SQLException {
         List<Object> parameters = new ArrayList<>();
         StringBuilder sql = new StringBuilder();
         if (categoryId != null) {
@@ -64,7 +76,14 @@ public class ProductRepository {
             sql.append(" AND p.item_condition = ?");
             parameters.add(condition);
         }
-        sql.append(" ORDER BY p.created_at DESC, p.product_id DESC LIMIT ? OFFSET ?");
+        String order = switch (sort) {
+            case "newest" -> "p.created_at DESC, p.product_id DESC";
+            case "oldest" -> "p.created_at ASC, p.product_id ASC";
+            case "price_asc" -> "p.price ASC, p.product_id DESC";
+            case "price_desc" -> "p.price DESC, p.product_id DESC";
+            default -> throw new IllegalArgumentException("Kiểu sắp xếp không hợp lệ.");
+        };
+        sql.append(" ORDER BY ").append(order).append(" LIMIT ? OFFSET ?");
         parameters.add(limit);
         parameters.add(offset);
 
@@ -83,6 +102,25 @@ public class ProductRepository {
         return listings;
     }
 
+    public List<Listing> publicListingsBySeller(Long sellerId) throws SQLException {
+        String sql = PUBLIC_LISTINGS + " AND p.seller_id = ? ORDER BY p.created_at DESC, p.product_id DESC";
+        try (Connection connection = DatabaseConnection.getConnection();
+             PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setLong(1, sellerId);
+            try (ResultSet rows = statement.executeQuery()) {
+                List<Listing> listings = new ArrayList<>();
+                while (rows.next()) listings.add(mapListing(rows));
+                return listings;
+            }
+        }
+    }
+
+    public Optional<Listing> findPublicListing(Long id) throws SQLException {
+        try (Connection connection = DatabaseConnection.getConnection()) {
+            return findListing(connection, PUBLIC_LISTINGS, id);
+        }
+    }
+
     public Optional<Listing> findAvailableListing(Long id) throws SQLException {
         try (Connection connection = DatabaseConnection.getConnection()) {
             return findAvailableListing(connection, id);
@@ -90,7 +128,11 @@ public class ProductRepository {
     }
 
     public Optional<Listing> findAvailableListing(Connection connection, Long id) throws SQLException {
-        try (PreparedStatement statement = connection.prepareStatement(AVAILABLE_LISTINGS + " AND p.product_id = ?")) {
+        return findListing(connection, AVAILABLE_LISTINGS, id);
+    }
+
+    private Optional<Listing> findListing(Connection connection, String query, Long id) throws SQLException {
+        try (PreparedStatement statement = connection.prepareStatement(query + " AND p.product_id = ?")) {
             statement.setLong(1, id);
             try (ResultSet resultSet = statement.executeQuery()) {
                 return resultSet.next() ? Optional.of(mapListing(resultSet)) : Optional.empty();

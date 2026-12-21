@@ -34,6 +34,7 @@ Sao lưu, tạm ngừng ghi và chọn USE marketplace. Chạy các tệp chưa 
 
 6. 006_admin_notification_read.sql lưu trạng thái đọc riêng cho từng nhân sự.
 7. 007_moderator.sql bổ sung vai trò MODERATOR, phân công, xác minh tranh chấp và lịch sử xử phạt. Hồ sơ kiểm duyệt viên dùng chung các trường trong bảng admin. Quyền được kiểm tra theo user.role.
+8. 008_message_image.sql thêm cột lưu ảnh vào bảng message. Chạy trước khi triển khai chức năng gửi ảnh.
 
 Trong môi trường phát triển, seeds.sql tạo tài khoản mẫu mod với mật khẩu password123. Không sử dụng tài khoản mẫu trên hệ thống thật. Admin vào /admin/team để tạo và phân công kiểm duyệt viên. Kiểm duyệt viên đăng nhập tại /login, hoàn thiện hồ sơ nếu cần và làm việc tại /moderator.
 

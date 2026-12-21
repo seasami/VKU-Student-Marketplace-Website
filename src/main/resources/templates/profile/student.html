@@ -10,28 +10,43 @@
 </head>
 <body class="storefront">
     <header th:replace="~{layout/header :: siteHeader}"></header>
-    <main id="main-content" tabindex="-1" class="profile-layout">
-        <div class="intro">
-            <h1>Hồ sơ sinh viên</h1>
-            <p>Điền các trường bắt buộc để sử dụng chức năng của sàn.</p>
+    <main id="main-content" tabindex="-1" class="profile-layout student-profile">
+        <div class="profile-heading full-width">
+            <h1 th:if="${pendingEmail != null}">Hồ sơ sinh viên</h1>
+            <th:block th:if="${pendingEmail == null}">
+                <div th:replace="~{profile/navigation :: tabs('student')}"></div>
+            </th:block>
+            <p>Quản lý thông tin cá nhân và thông tin học tập.</p>
             <p th:if="${pendingEmail != null}">Tạo hồ sơ cho <strong th:text="${pendingEmail}"></strong>. Hoàn tất trong 15 phút.</p>
             <a th:if="${pendingEmail != null}" href="/oauth2/authorization/google">Chọn tài khoản Google khác</a>
-            <th:block th:if="${pendingEmail == null}">
-                <section th:replace="~{profile/avatar :: avatarEditor}"></section>
-            </th:block>
-            <form th:if="${showUsername}" class="card" data-rename>
-                <label>Tên người dùng <input name="username" required maxlength="100" disabled></label>
-                <p class="hint" role="status">Được đổi tên người dùng 30 ngày một lần.</p>
-                <button type="submit" disabled>Đổi tên người dùng</button>
-            </form>
         </div>
-        <section class="card" aria-label="Thông tin hồ sơ">
+        <aside id="account-settings" class="card student-account" th:if="${pendingEmail == null}" aria-label="Tài khoản">
+            <form th:action="@{/api/account/avatar}" method="post" enctype="multipart/form-data" data-avatar-form>
+                <span th:replace="~{layout/header :: accountAvatar}"></span>
+                <strong th:if="${siteAccount != null}" th:text="${siteAccount.username}"></strong>
+                <span class="hint" id="avatar-help">Ảnh JPEG, PNG · Tối đa 2 MB</span>
+                <label class="secondary avatar-picker">Thay ảnh đại diện
+                    <input name="image" type="file" accept="image/jpeg,image/png" aria-describedby="avatar-help" required>
+                </label>
+                <output data-avatar-name hidden></output>
+                <button class="secondary" type="submit" hidden>Lưu ảnh</button>
+                <button class="secondary" type="button" data-avatar-remove th:hidden="${siteHasAvatar != true}">Gỡ ảnh</button>
+                <p class="account-notice" role="status" data-avatar-status hidden></p>
+            </form>
+            <form th:if="${showUsername}" data-rename>
+                <label>Tên người dùng <span class="required-mark" aria-hidden="true">*</span> <input placeholder="Nhập tên người dùng" name="username" required maxlength="100" disabled></label>
+                <p class="hint" role="status">Được đổi tên người dùng 30 ngày một lần.</p>
+                <button class="secondary" type="submit" disabled>Đổi tên người dùng</button>
+            </form>
+            <a class="settings-password" th:if="${siteAccount != null and siteAccount.passwordEnabled}" th:href="@{/account/password}">Đổi mật khẩu</a>
+        </aside>
+        <section class="card" th:classappend="${pendingEmail != null} ? 'full-width'" aria-label="Thông tin hồ sơ">
             <p class="status" role="status" aria-live="polite">Đang tải hồ sơ…</p>
             <form data-profile="students" th:attr="data-onboarding=${pendingEmail != null}">
                 <fieldset class="profile-fields" aria-labelledby="student-personal student-study" disabled>
                     <h2 class="full-width" id="student-personal">Thông tin cá nhân</h2>
-                    <label>Họ tên <input name="fullName" autocomplete="name" maxlength="160" required></label>
-                    <label>Giới tính
+                    <label>Họ tên <span class="required-mark" aria-hidden="true">*</span> <input name="fullName" placeholder="Nhập họ tên" autocomplete="name" maxlength="160" required></label>
+                    <label>Giới tính <span class="required-mark" aria-hidden="true">*</span>
                         <select name="gender" required>
                             <option value="">Chọn giới tính</option>
                             <option value="MALE">Nam</option>
@@ -39,24 +54,24 @@
                             <option value="OTHER">Khác</option>
                         </select>
                     </label>
-                    <label>Ngày sinh
+                    <label>Ngày sinh <span class="required-mark" aria-hidden="true">*</span>
                         <input name="dob" inputmode="numeric" autocomplete="bday" placeholder="dd/MM/yyyy" maxlength="10" pattern="[0-9]{2}/[0-9]{2}/[0-9]{4}" required>
                     </label>
-                    <label>Số điện thoại
-                        <input name="phone" type="tel" autocomplete="tel" maxlength="10" required>
+                    <label>Số điện thoại <span class="required-mark" aria-hidden="true">*</span>
+                        <input name="phone" placeholder="Nhập số điện thoại" type="tel" autocomplete="tel" maxlength="10" required>
                     </label>
                     <label class="full-width">Tiểu sử <span class="hint">(không bắt buộc)</span>
-                        <textarea name="bio" rows="4" maxlength="500"></textarea>
+                        <textarea name="bio" placeholder="Giới thiệu ngắn về bạn" rows="4" maxlength="500"></textarea>
                     </label>
                     <h2 class="full-width profile-group" id="student-study">Thông tin học tập</h2>
-                    <label>Mã sinh viên <input name="studentCode" maxlength="10" required></label>
-                    <label>Khoa
+                    <label>Mã sinh viên <span class="required-mark" aria-hidden="true">*</span> <input name="studentCode" placeholder="Nhập mã sinh viên" maxlength="10" required></label>
+                    <label>Khoa <span class="required-mark" aria-hidden="true">*</span>
                         <select name="faculty" required>
                             <option value="">Chọn khoa</option>
                             <option th:each="faculty : ${faculties}" th:value="${faculty}" th:text="${faculty}"></option>
                         </select>
                     </label>
-                    <label>Ngành học <input name="major" maxlength="120" required></label>
+                    <label>Ngành học <span class="required-mark" aria-hidden="true">*</span> <input name="major" placeholder="Nhập ngành học" maxlength="120" required></label>
                     <div class="full-width form-actions"><button type="submit">Lưu hồ sơ</button></div>
                 </fieldset>
             </form>

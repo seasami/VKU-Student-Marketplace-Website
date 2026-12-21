@@ -80,9 +80,14 @@ function listingCard(listing, params) {
 }
 
 if (filters) {
+    if (location.pathname === "/index" && location.hash === "#tin-dang") {
+        history.replaceState(history.state, "", location.pathname + location.search);
+    }
+
     const search = document.querySelector(".store-search");
     const searchField = search.elements.namedItem("q");
     const results = document.querySelector("[data-listings]");
+    const sort = document.querySelector("[data-sort]");
     const pagination = document.querySelector("[data-pagination]");
     const categoryPicker = createCategoryPicker(filters.querySelector("[data-category-control]"));
     const previous = pagination.querySelector("[data-prev]");
@@ -237,6 +242,7 @@ if (filters) {
     async function loadListings() {
         const currentRequest = ++requestNumber;
         const params = new URLSearchParams(location.search);
+        if (sort) sort.value = params.get("sort") || "newest";
         searchField.value = params.get("q") || "";
         for (const field of filters.querySelectorAll("input, select")) {
             field.value = params.get(field.name) || "";
@@ -285,14 +291,24 @@ if (filters) {
         for (const [name, value] of new FormData(filters)) {
             if (value.trim()) params.set(name, value.trim());
         }
+        if (sort && sort.value !== "newest") params.set("sort", sort.value);
         const url = listUrl(params);
-        if (location.pathname === "/") {
+        if (categorySection) {
             location.assign(url);
             return;
         }
         history.pushState(null, "", url);
         loadListings();
     }
+
+    sort?.addEventListener("change", () => {
+        const params = new URLSearchParams(location.search);
+        params.delete("page");
+        if (sort.value === "newest") params.delete("sort");
+        else params.set("sort", sort.value);
+        history.pushState(null, "", listUrl(params));
+        loadListings();
+    });
 
     filters.addEventListener("submit", event => {
         event.preventDefault();
@@ -306,6 +322,93 @@ if (filters) {
     });
     addEventListener("popstate", loadListings);
     loadListings();
+}
+
+function readableDate(value) {
+    if (!value) return "";
+    const [year, month, day] = Array.isArray(value) ? value.map(String) : value.split("-");
+    return `${day.padStart(2, "0")}/${month.padStart(2, "0")}/${year}`;
+}
+
+function sellerRating(reviews) {
+    return reviews.total
+        ? "★ " + reviews.average.toLocaleString("vi-VN", { minimumFractionDigits: 1 }) + "/5 · " + reviews.total + " đánh giá"
+        : "Chưa có đánh giá";
+}
+
+function showSellerReviews(sellerId, initial) {
+    const section = document.querySelector("[data-reviews]");
+    const list = section.querySelector("[data-review-items]");
+    const more = section.querySelector("[data-all-reviews]");
+    const error = section.querySelector("[data-review-error]");
+    const summary = section.querySelector("[data-review-summary]");
+    const score = document.querySelector("[data-seller-score]");
+
+    function render(reviews) {
+        score.textContent = sellerRating(reviews);
+        summary.textContent = score.textContent;
+        list.replaceChildren();
+        for (const review of reviews.items) {
+            const item = element("article", "buyer-review");
+            const heading = element("div", "review-heading");
+            const stars = element("span", "review-score", "★".repeat(review.rating) + "☆".repeat(5 - review.rating));
+            stars.setAttribute("aria-label", review.rating + " trên 5 sao");
+            heading.append(element("strong", null, review.buyer), stars, element("time", null, readableDate(review.date)));
+            item.append(heading);
+            if (review.comment) item.append(element("p", null, review.comment));
+            list.append(item);
+        }
+        more.hidden = reviews.total <= reviews.items.length;
+        section.hidden = false;
+    }
+
+    more.addEventListener("click", async () => {
+        const finish = setButtonBusy(more, "Đang tải…");
+        error.hidden = true;
+        try {
+            render(await request("/api/marketplace/sellers/" + encodeURIComponent(sellerId) + "/reviews"));
+        } catch (failure) {
+            error.textContent = failure.message;
+            error.hidden = false;
+        } finally {
+            finish();
+        }
+    });
+    render(initial);
+}
+
+const sellerPage = document.querySelector("[data-seller-page]");
+if (sellerPage) {
+    const { profileTab } = sellerPage.dataset;
+    const sellerId = sellerPage.dataset.sellerId || location.pathname.split("/").at(-1);
+    request("/api/marketplace/sellers/" + encodeURIComponent(sellerId)).then(response => {
+        document.title = (profileTab ? "Hồ sơ của tôi" : response.seller) + " · VKU Student Marketplace";
+        if (profileTab === "reviews") {
+            showSellerReviews(sellerId, response.reviews);
+            showStatus("");
+            return;
+        }
+        sellerPage.querySelector("[data-seller-name]").textContent = response.seller;
+        const grid = sellerPage.querySelector("[data-seller-listings]");
+        if (!response.listings.length) grid.append(element("p", "hint", "Bạn chưa có tin đăng công khai."));
+        for (const item of response.listings) {
+            const card = listingCard(item.listing, new URLSearchParams());
+            card.href += "?seller=" + encodeURIComponent(sellerId);
+            if (item.sold) card.append(element("span", "sold-label", "Đã bán"));
+            grid.append(card);
+        }
+        sellerPage.querySelector("[data-seller-content]").hidden = false;
+        if (profileTab === "selling") {
+            const score = sellerPage.querySelector("[data-seller-score]");
+            const link = element("a", null, sellerRating(response.reviews));
+            link.href = "/student-profile/reviews";
+            score.replaceChildren(link);
+        } else {
+            showSellerReviews(sellerId, response.reviews);
+        }
+        showStatus("");
+        if (location.hash === "#reviews") document.getElementById("reviews").scrollIntoView();
+    }).catch(handleError);
 }
 
 if (detail) {
@@ -356,15 +459,11 @@ if (detail) {
         list.append(element("dt", null, label), element("dd", null, value));
     }
 
-    function readableDate(value) {
-        if (!value) return "";
-        const [year, month, day] = Array.isArray(value) ? value.map(String) : value.split("-");
-        return `${day.padStart(2, "0")}/${month.padStart(2, "0")}/${year}`;
-    }
 
     function renderFavorite(saved) {
         favoriteButton.setAttribute("aria-pressed", String(saved));
-        favoriteButton.replaceChildren(icon("heart"), saved ? "Bỏ yêu thích" : "Lưu vào yêu thích");
+        favoriteButton.title = saved ? "Bỏ yêu thích" : "Lưu vào yêu thích";
+        favoriteButton.setAttribute("aria-label", favoriteButton.title);
     }
 
     favoriteButton?.addEventListener("click", async () => {
@@ -450,8 +549,24 @@ if (detail) {
             const facts = detail.querySelector("[data-facts]");
             addFact(facts, "Tình trạng", conditions[listing.condition] || listing.condition);
             facts.lastElementChild.replaceChildren(badge(conditions[listing.condition] || listing.condition));
-            addFact(facts, "Người bán", response.seller);
-            addFact(facts, "Còn lại", response.stock);
+            const sellerLink = detail.querySelector("[data-seller]");
+            sellerLink.textContent = response.seller;
+            sellerLink.href = "/marketplace/sellers/" + encodeURIComponent(response.sellerId);
+            if (new URLSearchParams(location.search).get("seller") === response.sellerId) {
+                const back = detail.querySelector("[data-back-to-list]");
+                back.href = sellerLink.href;
+                back.textContent = "← Tin đăng của " + response.seller;
+            }
+            showSellerReviews(response.sellerId, response.reviews);
+            detail.querySelector("[data-seller-avatar]").textContent = response.seller.trim().charAt(0).toUpperCase();
+            if (response.sold) {
+                detail.querySelector("[data-sold]").hidden = false;
+                for (const control of detail.querySelectorAll("[data-guest-purchase], [data-guest-message], [data-start-chat], [data-favorite-button], [data-report-listing]")) {
+                    control.hidden = true;
+                }
+            } else {
+                addFact(facts, "Còn lại", response.stock);
+            }
             addFact(facts, "Đăng ngày", readableDate(response.postedOn));
             if (response.details) {
                 const fields = response.details;
@@ -472,12 +587,12 @@ if (detail) {
                 detail.querySelector("[data-specifications]").hidden = !extra.childElementCount;
             }
             detail.querySelector("[data-article]").hidden = false;
-            if (purchase && !response.ownListing) {
+            if (purchase && !response.ownListing && !response.sold) {
                 purchase.elements.namedItem("quantity").max = response.stock;
                 purchase.hidden = false;
             }
             showStatus("");
-            if (favoriteButton) {
+            if (favoriteButton && !response.sold) {
                 try {
                     const favorite = await request(favoritePath);
                     renderFavorite(favorite.saved);

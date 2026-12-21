@@ -12,6 +12,38 @@ import com.studentmarketplace.models.Review;
 import com.studentmarketplace.utilities.JdbcUtil;
 
 public class ReviewRepository {
+    public record BuyerReview(String buyer, int rating, String comment, java.time.LocalDate date) {}
+    public record SellerReviews(double average, int total, List<BuyerReview> items) {}
+
+    public SellerReviews sellerReviews(Long sellerId, boolean all) throws SQLException {
+        String sql = """
+                SELECT buyer.username, r.rating, r.comment, r.created_at,
+                       ROUND(AVG(r.rating) OVER (), 1) AS average_rating, COUNT(*) OVER () AS total
+                FROM review r
+                JOIN market_order o ON o.order_id = r.order_id AND o.status = 'COMPLETED'
+                JOIN user buyer ON buyer.user_id = o.buyer_id
+                JOIN user seller ON seller.user_id = o.seller_id AND seller.status = 'ACTIVE'
+                WHERE o.seller_id = ? AND r.reviewer_id = o.buyer_id
+                  AND r.reviewee_id = o.seller_id AND r.hidden = FALSE
+                ORDER BY r.created_at DESC, r.review_id DESC
+                """ + (all ? "" : " LIMIT 3");
+        try (Connection connection = DatabaseConnection.getConnection();
+             PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setLong(1, sellerId);
+            try (ResultSet rows = statement.executeQuery()) {
+                if (!rows.next()) return new SellerReviews(0, 0, List.of());
+                double average = rows.getDouble("average_rating");
+                int total = rows.getInt("total");
+                List<BuyerReview> items = new ArrayList<>();
+                do {
+                    items.add(new BuyerReview(rows.getString("username"), rows.getInt("rating"),
+                            rows.getString("comment"), rows.getDate("created_at").toLocalDate()));
+                } while (rows.next());
+                return new SellerReviews(average, total, items);
+            }
+        }
+    }
+
     public Optional<Review> findById(Long reviewId) throws SQLException {
         String sql = "SELECT * FROM review WHERE hidden=FALSE AND review_id = ?";
         try (Connection connection = DatabaseConnection.getConnection();

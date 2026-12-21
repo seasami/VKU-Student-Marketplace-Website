@@ -12,6 +12,7 @@ import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.mock.web.MockHttpSession;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
@@ -68,6 +69,26 @@ class MarketplaceTest {
 
     void due(long id) throws SQLException {
         execute("UPDATE market_order SET payment_due_at=NOW() WHERE order_id=" + id);
+    }
+
+    @Test void listingSort() throws Exception {
+        var products = new com.studentmarketplace.repositories.ProductRepository();
+        for (String sort : java.util.List.of("price_asc", "price_desc", "oldest", "newest")) {
+            var rows = products.searchListings(null, null, null, null, null, sort, 10, 0);
+            assertTrue(rows.size() >= 2);
+            assertEquals(rows.get(1).product().getProductId(),
+                    products.searchListings(null, null, null, null, null, sort, 1, 1).getFirst().product().getProductId());
+            for (int i = 1; i < rows.size(); i++) {
+                var left = rows.get(i - 1).product();
+                var right = rows.get(i).product();
+                int comparison = sort.startsWith("price")
+                        ? left.getPrice().compareTo(right.getPrice())
+                        : left.getCreatedAt().compareTo(right.getCreatedAt());
+                assertTrue(sort.equals("price_asc") || sort.equals("oldest") ? comparison <= 0 : comparison >= 0);
+            }
+        }
+        assertThrows(IllegalArgumentException.class,
+                () -> products.searchListings(null, null, null, null, null, "unknown", 10, 0));
     }
 
     @Test @Order(1) void paymentAndExpiry() throws Exception {
@@ -189,11 +210,22 @@ class MarketplaceTest {
         assertThrows(IllegalArgumentException.class, () -> second.act(buyer, id, "PAY", null, original.code()));
         second.act(buyer, id, "PAY", null, replacement.code());
     }
+    @Test void homeNavigation() throws Exception {
+        mvc.perform(get("/")).andExpect(status().is3xxRedirection()).andExpect(redirectedUrl("/index"));
+        mvc.perform(get("/index")).andExpect(status().isOk())
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("href=\"/marketplace\"")));
+    }
+
     @Test @Order(7) void writesWithSessionToken() throws Exception {
         mvc.perform(get("/js/marketplace.js")).andExpect(status().isOk());
         mvc.perform(get("/marketplace")).andExpect(status().isOk());
         loadToken();
         login("gia_huy_mau", "ChoSinhVien2026!").andExpect(status().isOk());
+        for (String path : java.util.List.of("/student-profile", "/student-profile/selling", "/student-profile/reviews")) {
+            mvc.perform(get(path).session(session)).andExpect(status().isOk())
+                    .andExpect(content().string(org.hamcrest.Matchers.containsString("class=\"profile-tabs\"")))
+                    .andExpect(content().string(org.hamcrest.Matchers.containsString("aria-current=\"page\"")));
+        }
         String html = mvc.perform(get("/marketplace").session(session)).andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
         token = html.split("data-csrf=\"")[1].split("\"")[0];
@@ -449,5 +481,68 @@ class MarketplaceTest {
                         {"username":"mod_test","email":"modtest@example.com","password":"Sample123!","role":"MODERATOR"}
                         """)).andExpect(status().isCreated());
         assertEquals(1,number("SELECT COUNT(*) FROM user JOIN admin USING(user_id) WHERE username='mod_test' AND role='MODERATOR'"));
+    }
+
+    @Test @Order(15) void sellerReviewsAndSoldListings() throws Exception {
+        var market = new MarketplaceService();
+        var before = market.allSellerReviews(seller);
+        long id = trades.create(buyer, product, 1, "COD");
+        assertThrows(IllegalStateException.class, () -> trades.review(buyer, id, 5, null));
+        trades.act(seller, id, "ACCEPT", null, null);
+        trades.act(buyer, id, "PAY", null, null);
+        trades.act(buyer, id, "CONFIRM", null, null);
+        trades.act(seller, id, "CONFIRM", null, null);
+        trades.review(buyer, id, 4, "Giao hàng đúng hẹn");
+        trades.review(seller, id, 1, "Đánh giá người mua");
+        assertEquals(4, trades.list(buyer).stream().filter(item -> item.id().equals(Long.toString(id)))
+                .findFirst().orElseThrow().writtenReview().score());
+        assertEquals(1, trades.list(seller).stream().filter(item -> item.id().equals(Long.toString(id)))
+                .findFirst().orElseThrow().writtenReview().score());
+        var page = market.sellerPage(seller).orElseThrow();
+        assertEquals(before.total() + 1, page.reviews().total());
+        assertTrue(page.reviews().items().stream()
+                .anyMatch(item -> item.rating() == 4 && "Giao hàng đúng hẹn".equals(item.comment())));
+        execute("UPDATE review SET hidden=TRUE WHERE order_id=" + id);
+        var hidden = trades.list(buyer).stream().filter(item -> item.id().equals(Long.toString(id))).findFirst().orElseThrow();
+        assertTrue(hidden.reviewed());
+        assertNull(hidden.writtenReview());
+        assertEquals(before.total(), market.allSellerReviews(seller).total());
+        execute("UPDATE product SET status='SOLD' WHERE product_id=" + product);
+        assertTrue(market.findListing(product, null).orElseThrow().sold());
+        assertTrue(market.sellerPage(seller).orElseThrow().listings().stream()
+                .anyMatch(item -> item.listing().id().equals(Long.toString(product)) && item.sold()));
+        assertThrows(SellerListingService.ListingNotFoundException.class, () -> trades.create(buyer, product, 1, "COD"));
+    }
+
+    @Test @Order(14) void conversationImageRequiresParticipant() throws Exception {
+        loadToken();
+        login("gia_huy_mau","ChoSinhVien2026!").andExpect(status().isOk());
+        long thread = number("""
+                SELECT c.conversation_id FROM conversation c JOIN user u ON u.user_id=c.buyer_id
+                JOIN user v ON v.user_id=c.seller_id WHERE u.username='gia_huy_mau'
+                AND v.username='minh_anh_mau' AND c.status='OPEN' LIMIT 1
+                """);
+        String path = "/api/marketplace/conversations/" + thread + "/messages";
+        var invalid = new MockMultipartFile("image","test.png","image/png",new byte[]{1,2,3});
+        mvc.perform(multipart(path).file(invalid).session(session).header("X-CSRF-TOKEN",token))
+                .andExpect(status().isBadRequest());
+        var bytes = new java.io.ByteArrayOutputStream();
+        javax.imageio.ImageIO.write(new java.awt.image.BufferedImage(12,8,java.awt.image.BufferedImage.TYPE_INT_RGB),"png",bytes);
+        var file = new MockMultipartFile("image","test.png","image/png",bytes.toByteArray());
+        mvc.perform(multipart(path).file(file).session(session).header("X-CSRF-TOKEN",token))
+                .andExpect(status().isNoContent());
+        long message = number("SELECT MAX(message_id) FROM message WHERE image_data IS NOT NULL AND conversation_id="+thread);
+        String url = "/api/marketplace/messages/" + message + "/image";
+        mvc.perform(get(url).session(session)).andExpect(status().isOk()).andExpect(content().contentType("image/jpeg"));
+        session = new MockHttpSession();
+        loadToken();
+        login("minh_anh_mau","ChoSinhVien2026!").andExpect(status().isOk());
+        mvc.perform(get(url).session(session)).andExpect(status().isOk());
+        session = new MockHttpSession();
+        loadToken();
+        login("thao_nguyen_mau","ChoSinhVien2026!").andExpect(status().isOk());
+        mvc.perform(get(url).session(session)).andExpect(status().isNotFound());
+        mvc.perform(multipart(path).file(file).session(session).header("X-CSRF-TOKEN",token))
+                .andExpect(status().isNotFound());
     }
 }

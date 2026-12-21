@@ -56,6 +56,14 @@ public class StudentProfileController {
                 .addObject("pendingEmail", onboarding ? pending.email() : null);
     }
 
+    @GetMapping("/student-profile/{tab:selling|reviews}")
+    public ModelAndView sellerProfile(@PathVariable("tab") String tab, HttpServletRequest request) throws SQLException {
+        if (!authService.isStudent(request)) return new ModelAndView("redirect:/access-denied");
+        return new ModelAndView("listings/seller")
+                .addObject("profileTab", tab)
+                .addObject("sellerId", authService.getCurrentUserId(request));
+    }
+
     @GetMapping(path = "/api/students/me", produces = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<ProfileView> getMyProfile(HttpServletRequest request) throws SQLException {
         StudentService.MyProfile profile = studentService.getMyProfile(request, authService).orElse(null);

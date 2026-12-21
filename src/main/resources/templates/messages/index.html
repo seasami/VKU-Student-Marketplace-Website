@@ -7,31 +7,49 @@
     <link rel="stylesheet" href="/css/marketplace.css">
     <link rel="stylesheet" href="/css/listings.css">
     <link rel="stylesheet" th:href="@{/css/orders.css(v=3)}">
-    <script type="module" th:src="@{/js/messages.js(v=4)}"></script>
+    <script type="module" th:src="@{/js/messages.js(v=5)}"></script>
     <link rel="stylesheet" th:href="@{/css/storefront.css}">
+    <link rel="stylesheet" href="/css/messages.css">
 </head>
-<body class="storefront">
-    <header th:replace="~{layout/header :: siteHeader}"></header>
-    <main id="main-content" tabindex="-1" class="catalog-layout">
-        <h1>Tin nhắn</h1>
-        <p class="status" role="status" aria-live="polite">Đang tải cuộc trò chuyện…</p>
-        <div class="order-columns messaging-layout">
-            <nav class="card" aria-label="Cuộc trò chuyện">
-                <h2>Cuộc trò chuyện</h2>
-                <div class="order-stack" data-conversation-list></div>
-            </nav>
-            <section class="card" data-conversation hidden>
-                <h2 data-conversation-title></h2>
-                <div class="order-chat" role="log" aria-label="Lịch sử tin nhắn" data-messages></div>
-                <p data-conversation-closed hidden>Cuộc trò chuyện hiện chỉ xem được lịch sử.</p>
-                <form class="order-form" data-message-form hidden>
-                    <label>Tin nhắn <textarea name="body" rows="3" maxlength="2000" required></textarea></label>
-                    <button type="submit">Gửi tin nhắn</button>
-                </form>
-            </section>
-            <p class="empty-state" data-conversation-placeholder hidden>Chọn một cuộc trò chuyện để xem tin nhắn.</p>
-        </div>
-    </main>
+<body class="storefront inbox-page">
+    <div class="inbox-window">
+        <header th:replace="~{layout/header :: siteHeader}"></header>
+        <main id="main-content" tabindex="-1" class="inbox">
+            <p class="status" role="status" aria-live="polite">Đang tải cuộc trò chuyện…</p>
+            <div class="inbox-layout">
+                <nav aria-label="Cuộc trò chuyện">
+                    <h1>Đoạn chat</h1>
+                    <div data-conversation-list></div>
+                </nav>
+                <section data-conversation hidden>
+                    <header class="thread-heading">
+                        <a class="thread-back" href="/marketplace/messages" aria-label="Quay lại danh sách">←</a>
+                        <div><h2></h2><span data-product></span></div>
+                    </header>
+                    <div class="thread-log" role="log" aria-label="Lịch sử tin nhắn" data-messages></div>
+                    <p data-conversation-closed hidden>Cuộc trò chuyện hiện chỉ xem được lịch sử.</p>
+                    <form data-message-form hidden>
+                        <div class="image-preview" hidden>
+                            <img alt="Ảnh đã chọn">
+                            <button type="button" aria-label="Bỏ ảnh đã chọn">×</button>
+                        </div>
+                        <div class="composer">
+                            <input type="file" name="image" accept="image/jpeg,image/png" hidden>
+                            <button type="button" data-choose aria-label="Chọn ảnh" title="Chọn ảnh JPEG hoặc PNG, tối đa 5 MB">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                                    <rect x="3" y="3" width="18" height="18" rx="4"/><circle cx="9" cy="9" r="2"/>
+                                    <path d="m4 18 5-5 3 3 4-5 5 6"/>
+                                </svg>
+                            </button>
+                            <textarea name="body" rows="1" maxlength="2000" placeholder="Tin nhắn" aria-label="Tin nhắn" required></textarea>
+                            <button type="submit">Gửi</button>
+                        </div>
+                    </form>
+                </section>
+                <p data-conversation-placeholder hidden>Chọn một cuộc trò chuyện để xem tin nhắn.</p>
+            </div>
+        </main>
+    </div>
     <footer th:replace="~{layout/footer :: siteFooter}"></footer>
 </body>
 </html>

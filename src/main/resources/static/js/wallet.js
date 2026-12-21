@@ -1,3 +1,4 @@
+import { formatDate, localDateField } from "./dates.js";
 import { request } from "./marketplace.js";
 import { badge, setButtonBusy } from "./ui.js";
 
@@ -34,10 +35,7 @@ function button(label, handler) {
 }
 
 function dateTime(value) {
-    if (!value) return "Không giới hạn";
-    const [year, month, day, hour, minute = 0] = Array.isArray(value) ? value : value.split(/[-T:]/);
-    const pad = part => String(part).padStart(2, "0");
-    return `${pad(day)}/${pad(month)}/${year} ${pad(hour)}:${pad(minute)}`;
+    return value ? formatDate(value) : "Không giới hạn";
 }
 
 function rows(container, items, render, empty) {
@@ -109,8 +107,8 @@ async function load() {
         const query = current ? "?" + new URLSearchParams({ status: current }) : "";
         const [withdrawals, fees] = await Promise.all([request(adminRequests + query), request(feeRules)]);
         if (current !== admin.querySelector("[data-withdrawal-filter]").value) return;
-        rows(admin.querySelector("[data-requests]"), withdrawals, withdrawalRow, "Không có yêu cầu rút.");
-        rows(admin.querySelector("[data-fees]"), fees, feeRow, "Chưa có quy tắc phí.");
+        rows(admin.querySelector("[data-requests]"), withdrawals, withdrawalRow, "Không có yêu cầu rút tiền.");
+        rows(admin.querySelector("[data-fees]"), fees, feeRow, "Chưa có cấu hình phí sàn.");
     }
 }
 
@@ -123,6 +121,7 @@ withdrawal?.addEventListener("submit", event => {
     });
 });
 const fee = admin?.querySelector("[data-fee-form]");
+fee?.querySelectorAll('input[type="datetime-local"]').forEach(localDateField);
 fee?.addEventListener("submit", event => {
     event.preventDefault();
     const input = new FormData(fee);

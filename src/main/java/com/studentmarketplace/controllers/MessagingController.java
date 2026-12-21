@@ -8,6 +8,8 @@ import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.multipart.MultipartFile;
 import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -69,6 +71,25 @@ public class MessagingController {
     public void send(HttpServletRequest request, @PathVariable("id") String id, @RequestBody MessageInput input)
             throws SQLException {
         messaging.send(auth.requireStudentProfile(request), ValidationUtil.parseId(id), input.body());
+    }
+
+    @PostMapping(path = "/api/marketplace/conversations/{id}/messages", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void sendImage(HttpServletRequest request, @PathVariable String id,
+                          @RequestParam(defaultValue = "") String body, @RequestParam MultipartFile image) throws SQLException {
+        messaging.sendImage(auth.requireStudentProfile(request), ValidationUtil.parseId(id), body, image);
+    }
+
+    @GetMapping(path = "/api/marketplace/messages/{id}/image", produces = MediaType.IMAGE_JPEG_VALUE)
+    public byte[] image(HttpServletRequest request, HttpServletResponse response, @PathVariable String id) throws SQLException {
+        noStore(response);
+        return messaging.image(auth.requireStudentProfile(request), ValidationUtil.parseId(id));
+    }
+
+    @GetMapping(path = "/api/marketplace/conversations/{id}/avatar", produces = MediaType.IMAGE_PNG_VALUE)
+    public byte[] avatar(HttpServletRequest request, HttpServletResponse response, @PathVariable String id) throws SQLException {
+        noStore(response);
+        return messaging.avatar(auth.requireStudentProfile(request), ValidationUtil.parseId(id));
     }
 
     @PutMapping(path = "/api/marketplace/conversations/{id}/read", consumes = MediaType.APPLICATION_JSON_VALUE)

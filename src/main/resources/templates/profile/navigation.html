@@ -1,0 +1,8 @@
+<div xmlns:th="http://www.thymeleaf.org" th:fragment="tabs(active)">
+    <h1>Hồ sơ của tôi</h1>
+    <nav class="profile-tabs" aria-label="Hồ sơ của tôi">
+        <a th:href="@{/student-profile}" th:attr="aria-current=${active == 'student' ? 'page' : null}">Hồ sơ sinh viên</a>
+        <a th:href="@{/student-profile/selling}" th:attr="aria-current=${active == 'selling' ? 'page' : null}">Hồ sơ bán hàng</a>
+        <a th:href="@{/student-profile/reviews}" th:attr="aria-current=${active == 'reviews' ? 'page' : null}">Đánh giá</a>
+    </nav>
+</div>

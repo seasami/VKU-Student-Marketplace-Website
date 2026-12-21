@@ -1,3 +1,4 @@
+import { formatDate } from "./dates.js";
 import { request } from "./marketplace.js";
 import { showReview, inspect } from "./admin-review.js";
 import { badge } from "./ui.js";
@@ -26,11 +27,6 @@ function notify(area, message, isError = false) {
     area.classList.toggle("error", isError);
 }
 
-function dateTime(value) {
-    const parts = Array.isArray(value) ? value : value.split(/[-T:]/);
-    const [year, month, day, hour, minute = "00"] = parts.map(part => String(part).padStart(2, "0"));
-    return `${day}/${month}/${year} · ${hour}:${minute}`;
-}
 
 function button(label, onClick) {
     const element = node("button", label, "secondary");
@@ -147,10 +143,10 @@ if (adminPanel) {
         const path = `/api/admin/reports/${report.id}`;
         const { row, details, actions: actionsCell } = tableRow(`Báo cáo #${report.id}`, statuses[report.status], report.status,
             `${targetTypes[report.type]} #${report.targetId}${report.target ? ` · ${report.target}` : ""}`,
-            `Người gửi: ${report.reporter} · ${dateTime(report.createdAt)}`, `Lý do: ${report.reason}`);
+            `Người gửi: ${report.reporter} · ${formatDate(report.createdAt)}`, `Lý do: ${report.reason}`);
         if (report.details) details.append(node("p", report.details, "case-detail"));
         if (report.handler) details.append(node("p", `Người xử lý: ${report.handler}`));
-        if (report.handledAt) details.append(node("p", `Thời điểm xử lý: ${dateTime(report.handledAt)}`));
+        if (report.handledAt) details.append(node("p", `Thời điểm xử lý: ${formatDate(report.handledAt)}`));
         if (report.resolutionNote) details.append(node("p", `Kết quả: ${report.resolutionNote}`, "case-detail"));
         if (["PENDING", "IN_PROGRESS", "ESCALATED"].includes(report.status)) {
             const form = node("form", null, "report-resolution");

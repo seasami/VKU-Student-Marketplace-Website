@@ -32,8 +32,16 @@ if (navToggle && siteNavigation) {
 const account = document.querySelector(".store-account");
 if (account) {
     const summary = account.querySelector("summary");
+    let openedByHover = false;
+    summary.addEventListener("click", event => {
+        if (openedByHover && account.open) event.preventDefault();
+        openedByHover = false;
+    });
     account.addEventListener("pointerenter", event => {
-        if (event.pointerType === "mouse") account.open = true;
+        if (event.pointerType === "mouse" && !account.open) {
+            openedByHover = true;
+            account.open = true;
+        }
     });
     account.addEventListener("pointerleave", event => {
         if (event.pointerType === "mouse" && !account.contains(document.activeElement)) account.open = false;
@@ -117,7 +125,10 @@ if (passwordForm) {
         try {
             await request(passwordForm.action, "PUT", Object.fromEntries(new FormData(passwordForm)));
             passwordForm.reset();
-            showNotice(output, "Đã đổi mật khẩu.");
+            passwordForm.closest("[data-password-editor]").hidden = true;
+            const success = document.querySelector("[data-password-success]");
+            success.hidden = false;
+            success.querySelector("h1").focus();
         } catch (error) {
             showNotice(output, error.message, true);
         } finally {
@@ -143,6 +154,20 @@ if (avatarForm) {
     const submit = avatarForm.querySelector("button[type=submit]");
     const remove = avatarForm.querySelector("[data-avatar-remove]");
     const output = document.querySelector("[data-avatar-status]");
+
+    const fileName = avatarForm.querySelector("[data-avatar-name]");
+    if (fileName) {
+        const picker = avatarForm.elements.namedItem("image");
+        function displayFile(name) {
+            fileName.textContent = name;
+            fileName.hidden = submit.hidden = !name;
+        }
+        picker.addEventListener("change", () => {
+            displayFile(picker.files[0]?.name ?? "");
+            showNotice(output, "");
+        });
+        avatarForm.addEventListener("reset", () => displayFile(""));
+    }
 
     async function saveAvatar(method, payload) {
         submit.disabled = remove.disabled = true;

@@ -9,6 +9,10 @@ public class Message {
     private Long sellerId;
     private Long senderId;
     private String body;
+    private boolean hasImage;
+
+    public boolean hasImage() { return hasImage; }
+    public void setHasImage(boolean value) { hasImage = value; }
     private LocalDateTime sentAt;
     private LocalDateTime readAt;
 

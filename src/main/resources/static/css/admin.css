@@ -141,3 +141,19 @@ a.admin-line:hover { text-decoration: underline; }
     .admin-toolbar .notification-panel { inset-inline: 1rem; width: auto; }
     .admin-toolbar .store-username { display: none; }
 }
+
+.local-date { display: block; position: relative; margin-top: .35rem; }
+.local-date input { margin: 0; padding-right: 2.7rem; }
+.local-date input:not(:first-child) { position: absolute; inset: 0; width: 100%; opacity: 0; pointer-events: none; }
+.admin-shell .local-date button { position: absolute; inset: 0 0 0 auto; padding: 0 .7rem; color: var(--primary); background: transparent; border: 0; }
+.admin-shell .local-date button:enabled:hover { background: #eef4fb; }
+.admin-shell [data-period] { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)) auto repeat(3,auto); }
+.admin-shell [data-period] label { min-width: 0; }
+@media (max-width: 72rem) {
+    .admin-shell [data-period] { grid-template-columns: repeat(6,minmax(0,1fr)); }
+    .admin-shell [data-period] label { grid-column: span 3; }
+    .admin-shell [data-period] :is(button,a) { grid-column: span 1; padding-inline: .3rem; }
+}
+@media (max-width: 38rem) {
+    .admin-shell [data-period] { grid-template-columns: repeat(3,minmax(0,1fr)); }
+}
