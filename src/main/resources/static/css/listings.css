@@ -17,7 +17,6 @@
     margin: 1.35rem 0 1.9rem;
 }
 
-.filter-keyword { grid-column: span 2; }
 .filter-actions { grid-column: span 2; align-self: end; }
 .listing-results h2 { margin-bottom: 1rem; }
 .listing-grid {
@@ -89,7 +88,6 @@
 .listing-facts dt { color: var(--muted); }
 .listing-facts dd { margin: 0; overflow-wrap: anywhere; }
 .listing-description { white-space: pre-wrap; overflow-wrap: anywhere; }
-.listing-favorite { margin-top: 0.8rem; }
 .purchase-form { display: flex; gap: 0.65rem; flex-wrap: wrap; align-items: end; margin-top: 0.8rem; }
 .purchase-form input { width: 6rem; }
 .manage-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: 1.25rem; }
@@ -111,7 +109,5 @@
 
 @media (max-width: 29rem) {
     .marketplace-actions { gap: 0.4rem; }
-    .site-header .marketplace-actions { justify-content: flex-end; }
-    .site-header .secondary { padding-inline: 0.55rem; }
     .listing-grid { grid-template-columns: minmax(0, 1fr); }
 }

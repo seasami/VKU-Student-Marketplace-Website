@@ -39,39 +39,6 @@ public class CategoryRepository {
         return Optional.empty();
     }
 
-    public Optional<Category> findByName(String categoryName) throws SQLException {
-        String sql = "SELECT * FROM category WHERE category_name = ?";
-        try (Connection connection = DatabaseConnection.getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql)) {
-            statement.setString(1, categoryName);
-            try (ResultSet resultSet = statement.executeQuery()) {
-                if (resultSet.next()) {
-                    return Optional.of(mapCategory(resultSet));
-                }
-            }
-        }
-        return Optional.empty();
-    }
-
-    public List<Category> findByParentId(Long parentCategoryId) throws SQLException {
-        String sql = parentCategoryId == null
-                ? "SELECT * FROM category WHERE parent_id IS NULL"
-                : "SELECT * FROM category WHERE parent_id = ?";
-        List<Category> categories = new ArrayList<>();
-        try (Connection connection = DatabaseConnection.getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql)) {
-            if (parentCategoryId != null) {
-                statement.setLong(1, parentCategoryId);
-            }
-            try (ResultSet resultSet = statement.executeQuery()) {
-                while (resultSet.next()) {
-                    categories.add(mapCategory(resultSet));
-                }
-            }
-        }
-        return categories;
-    }
-
     public List<Category> search(String categoryName, Long parentCategoryId, String status, String description) throws SQLException {
         String sql = "SELECT * FROM category WHERE 1=1";
         List<Object> parameters = new ArrayList<>();

@@ -42,7 +42,7 @@ public class AccountController {
         if (account.isEmpty()) return new ModelAndView("redirect:/login");
         boolean student = account.get().student();
         return new ModelAndView("auth/settings")
-                .addObject("allowGoogleReset", student && auth.mode.localStudents() && auth.mode.googleEnabled())
+                .addObject("allowGoogleReset", student && account.get().passwordEnabled())
                 .addObject("showUsername", student && auth.hasCompletedProfile(request))
                 .addObject("googleStatus", student ? google.linkStatus(request) : null);
     }

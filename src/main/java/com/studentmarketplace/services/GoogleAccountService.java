@@ -34,7 +34,7 @@ public class GoogleAccountService {
 
     public Pending pending(HttpServletRequest request) {
         var session = request.getSession(false);
-        if (auth.mode.googleEnabled() && session != null && session.getAttribute(PENDING) instanceof Pending p
+        if (session != null && session.getAttribute(PENDING) instanceof Pending p
                 && Instant.now().isBefore(p.expires())) return p;
         return null;
     }
@@ -49,7 +49,7 @@ public class GoogleAccountService {
     }
 
     private String verifiedEmail(OidcIdToken token) {
-        if (!auth.mode.googleEnabled() || !Boolean.TRUE.equals(token.getEmailVerified())
+        if (!Boolean.TRUE.equals(token.getEmailVerified())
                 || !"vku.udn.vn".equalsIgnoreCase(token.getClaimAsString("hd"))) {
             throw new SecurityException("Cần tài khoản Google VKU.");
         }
@@ -61,19 +61,19 @@ public class GoogleAccountService {
 
     private static final String LINK = GoogleAccountService.class.getName() + ".settingsLink";
     private record LinkIntent(Long userId, String state, boolean reset, Instant expires) implements Serializable {}
-    public record LinkStatus(String email, boolean linked, boolean enabled, boolean eligible) {}
+    public record LinkStatus(String email, boolean linked, boolean eligible) {}
 
     public LinkStatus linkStatus(HttpServletRequest request) throws SQLException {
         var user = auth.requireActiveAccount(request);
         if (!"STUDENT".equals(user.getRole())) throw new SecurityException("Chỉ dành cho sinh viên.");
         var identity = JdbcUtil.inTransaction(c -> users.identity(c, user.getEmail(), false).orElseThrow());
-        return new LinkStatus(user.getEmail(), identity.subject() != null, auth.mode.googleEnabled(),
+        return new LinkStatus(user.getEmail(), identity.subject() != null,
                 user.getEmail().toLowerCase(java.util.Locale.ROOT).endsWith("@vku.udn.vn"));
     }
 
     public void startLink(HttpServletRequest request, String state) throws SQLException {
         var status = linkStatus(request);
-        if (!status.enabled() || !status.eligible() || status.linked()) {
+        if (!status.eligible() || status.linked()) {
             throw new SecurityException("Không thể liên kết tài khoản này.");
         }
         request.getSession().setAttribute(LINK, new LinkIntent(auth.getCurrentUserId(request), state, false,
@@ -81,7 +81,7 @@ public class GoogleAccountService {
     }
 
     public void startReset(HttpServletRequest request, String state) throws SQLException {
-        if (!auth.mode.localStudents() || !linkStatus(request).linked()) throw new SecurityException("Hãy liên kết Google VKU.");
+        if (!auth.canChangePassword(request) || !linkStatus(request).linked()) throw new SecurityException("Hãy liên kết Google VKU.");
         request.getSession().setAttribute(LINK, new LinkIntent(auth.getCurrentUserId(request), state, true,
                 Instant.now().plusSeconds(300)));
     }
@@ -186,7 +186,7 @@ public class GoogleAccountService {
         return new AuthService.LoginOutcome(AuthService.LoginResult.SUCCESS, 0);
     }
 
-    public void finish(HttpServletRequest request, String password, LongFunction<Student> profile) throws SQLException {
+    public void finish(HttpServletRequest request, LongFunction<Student> profile) throws SQLException {
         Pending p = pending(request);
         if (p == null || p.needsPassword()) throw new AuthService.LoginRequiredException();
         Student validated = profile.apply(0L);
@@ -203,13 +203,7 @@ public class GoogleAccountService {
                     if (users.findByUsername(name).isPresent()) {
                         name = name.substring(0, Math.min(91, name.length())) + "_" + UUID.randomUUID().toString().substring(0, 8);
                     }
-                    String hash = "!google";
-                    if (password != null && !password.isEmpty()) {
-                        if (!auth.mode.localStudents()) throw new SecurityException("Chỉ hỗ trợ đăng nhập Google.");
-                        ValidationUtil.requirePassword(password);
-                        hash = com.studentmarketplace.utilities.PasswordUtil.hashPassword(password);
-                    }
-                    User created = new User(null, name, p.email(), hash, "STUDENT", "ACTIVE", null, null);
+                    User created = new User(null, name, p.email(), AuthService.GOOGLE_ONLY, "STUDENT", "ACTIVE", null, null);
                     Long id = users.insert(c, created);
                     users.bindGoogle(c, id, p.subject());
                     if (!students.createStudent(c, profile.apply(id))) throw new SQLException("Không thể tạo hồ sơ.");

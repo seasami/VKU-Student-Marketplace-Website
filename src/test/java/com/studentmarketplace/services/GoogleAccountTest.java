@@ -22,7 +22,7 @@ import org.springframework.web.context.WebApplicationContext;
 import com.studentmarketplace.repositories.DatabaseConnection;
 import com.studentmarketplace.repositories.UserRepository;
 
-@SpringBootTest(properties = {"marketplace.auth-mode=google", "GOOGLE_CLIENT_ID=test", "GOOGLE_CLIENT_SECRET=test"})
+@SpringBootTest(properties = {"GOOGLE_CLIENT_ID=test", "GOOGLE_CLIENT_SECRET=test"})
 @EnabledIfEnvironmentVariable(named="DB_URL", matches="jdbc:mysql://127[.]0[.]0[.]1:3306/market_test_[a-f0-9]{32}")
 class GoogleAccountTest {
     @Autowired GoogleAccountService google;
@@ -31,6 +31,39 @@ class GoogleAccountTest {
     private final UserRepository users = new UserRepository();
     private final MockHttpServletRequest request = new MockHttpServletRequest();
     private MockMvc mvc;
+
+    static Long createLegacyStudent(String name, String email, String password) throws Exception {
+        try (var connection = DatabaseConnection.getConnection()) {
+            var user = new com.studentmarketplace.models.User(name, email, password, "STUDENT");
+            long id = new UserRepository().insert(connection, user);
+            try (var profile = connection.prepareStatement("INSERT INTO student(user_id) VALUES (?)")) {
+                profile.setLong(1, id);
+                profile.executeUpdate();
+            }
+            return id;
+        }
+    }
+
+    @Test void separateLoginPortals() throws Exception {
+        mvc.perform(get("/login")).andExpect(status().isOk())
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("auth-logo")))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("auth-back")))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("/oauth2/authorization/google")))
+                .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("data-auth="))))
+                .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("name=\"password\""))));
+        mvc.perform(get("/internal/login")).andExpect(status().isOk())
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("data-auth=\"internal/login\"")))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("data-csrf=")))
+                .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("/oauth2/authorization/google"))));
+        mvc.perform(post("/api/auth/login").with(csrf()).contentType("application/json")
+                .content("{\"username\":\"mod\",\"password\":\"password123\"}"))
+                .andExpect(status().isNotFound());
+        mvc.perform(post("/api/auth/internal/login").with(csrf()).contentType("application/json")
+                .content("{\"username\":\"gia_huy_mau\",\"password\":\"ChoSinhVien2026!\"}"))
+                .andExpect(status().isOk());
+        mvc.perform(post("/api/auth/register").with(csrf()).contentType("application/json").content("{}"))
+                .andExpect(status().isNotFound());
+    }
 
     @BeforeEach void setup() throws Exception {
         mvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
@@ -49,22 +82,25 @@ class GoogleAccountTest {
         assertThrows(SecurityException.class, () -> google.begin(request, token("a@vku.udn.vn", "other.vn", true)));
         assertThrows(SecurityException.class, () -> google.begin(request, token("a@vku.udn.vn", "vku.udn.vn", false)));
         assertThrows(IllegalArgumentException.class, () -> google.begin(request, token("a@gmail.com", "vku.udn.vn", true)));
-        assertThrows(SecurityException.class, () -> auth.register(request, "a", "a@vku.udn.vn", "Testing123!", null));
-        assertEquals(AuthService.LoginResult.INVALID_CREDENTIALS, auth.login(request,"gia_huy_mau","ChoSinhVien2026!").result());
-        assertEquals(AuthService.LoginResult.SUCCESS, auth.login(request,"quan_tri_mau","ChoSinhVien2026!").result());
+        assertEquals(AuthService.LoginResult.SUCCESS, auth.login(request, "gia_huy_mau", "ChoSinhVien2026!").result());
+        assertEquals(AuthService.LoginResult.SUCCESS, auth.login(request, "quan_tri_mau", "ChoSinhVien2026!").result());
         mvc.perform(get("/oauth2/authorization/google")).andExpect(status().is3xxRedirection())
                 .andExpect(header().string("Location", org.hamcrest.Matchers.startsWith("https://accounts.google.com/o/oauth2/v2/auth?")));
-        mvc.perform(get("/register")).andExpect(status().isOk())
-                .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("data-auth="))));
+        mvc.perform(get("/register")).andExpect(status().is3xxRedirection()).andExpect(header().string("Location", "/login"));
     }
 
     @Test void linkRequiresPassword() throws Exception {
-        var id = new UserService().createStudentAccount("oldname", "old@vku.udn.vn", "Testing123!");
+        var id = GoogleAccountTest.createLegacyStudent("oldname", "old@vku.udn.vn", "Testing123!");
         var token = token("old@vku.udn.vn","vku.udn.vn",true);
         assertEquals("/login", google.begin(request, token));
         assertEquals(AuthService.LoginResult.INVALID_CREDENTIALS, google.link(request, "wrong").result());
         assertTrue(google.pending(request).needsPassword());
-        assertEquals(AuthService.LoginResult.SUCCESS, google.link(request,"Testing123!").result());
+        var session = (MockHttpSession) request.getSession();
+        mvc.perform(get("/login").session(session))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("google/link")));
+        mvc.perform(post("/api/auth/google/link").session(session).with(csrf())
+                .contentType("application/json").content("{\"password\":\"Testing123!\"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.nextPage").value("/student-profile"));
         assertFalse(auth.isLoggedIn(request));
         assertEquals(id, google.pending(request).existingId());
         assertEquals("/student-profile", google.begin(request, token));

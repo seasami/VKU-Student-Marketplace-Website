@@ -150,7 +150,7 @@
     padding-block: var(--page-top) 3rem;
     align-content: start;
 }
-.storefront > main:is(.catalog-layout, .account-layout, .account-settings, .auth-layout, .google-onboarding) {
+.storefront > main:is(.catalog-layout, .account-layout, .account-settings, .google-onboarding) {
     margin-top: var(--page-top);
 }
 .store-footer { border-top: 1px solid var(--border); background: #f1f4f8; color: var(--primary); }
@@ -180,7 +180,6 @@
     cursor: pointer;
 }
 .password-field .hint { display: block; margin-top: 0.375rem; }
-.avatar-panel { margin-top: 1.25rem; padding: 1.25rem; }
 .account-notice { font-size: 0.875rem; }
 .account-notice.error { color: #991b1b; }
 

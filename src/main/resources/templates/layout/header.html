@@ -33,7 +33,6 @@
             <a th:if="${siteAccount == null}" class="store-login" th:href="@{/login}">
                 Đăng nhập
             </a>
-            <a th:if="${siteAccount == null}" class="store-login" th:href="@{/register}">Đăng ký</a>
             <details th:if="${siteAccount != null}" class="store-account">
                 <summary class="store-account-toggle" th:aria-label="|Tài khoản ${siteAccount.username}|">
                     <span th:replace="~{layout/header :: accountAvatar}"></span>

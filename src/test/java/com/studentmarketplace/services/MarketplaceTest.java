@@ -18,7 +18,7 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
 import com.studentmarketplace.repositories.DatabaseConnection;
 
-@SpringBootTest
+@SpringBootTest(properties = {"GOOGLE_CLIENT_ID=test", "GOOGLE_CLIENT_SECRET=test"})
 @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
 @EnabledIfEnvironmentVariable(named="DB_URL", matches="jdbc:mysql://127[.]0[.]0[.]1:3306/market_test_[a-f0-9]{32}")
 class MarketplaceTest {
@@ -69,6 +69,28 @@ class MarketplaceTest {
 
     void due(long id) throws SQLException {
         execute("UPDATE market_order SET payment_due_at=NOW() WHERE order_id=" + id);
+    }
+
+    @Test void saveAndRemoveFavorite() throws Exception {
+        long student = number("SELECT user_id FROM user WHERE username='gia_huy_mau'");
+        long listing = number("""
+                SELECT p.product_id FROM product p
+                JOIN category c ON c.category_id=p.category_id AND c.status='ACTIVE'
+                JOIN user u ON u.user_id=p.seller_id AND u.status='ACTIVE'
+                WHERE p.status='ACTIVE' AND p.stock_quantity>0 AND p.seller_id<>%1$d
+                AND NOT EXISTS (SELECT 1 FROM favorite WHERE user_id=%1$d AND product_id=p.product_id)
+                LIMIT 1
+                """.formatted(student));
+        loadToken();
+        login("gia_huy_mau", "ChoSinhVien2026!").andExpect(status().isOk());
+        String api = "/api/marketplace/favorites";
+        String item = api + "/" + listing;
+        mvc.perform(put(item).session(session).header("X-CSRF-TOKEN", token)).andExpect(status().isNoContent());
+        mvc.perform(get("/marketplace/favorites").session(session)).andExpect(status().isOk());
+        mvc.perform(get(api).session(session)).andExpect(status().isOk())
+                .andExpect(jsonPath("$[*].id", org.hamcrest.Matchers.hasItem(Long.toString(listing))));
+        mvc.perform(delete(item).session(session).header("X-CSRF-TOKEN", token)).andExpect(status().isNoContent());
+        assertEquals(0, number("SELECT COUNT(*) FROM favorite WHERE user_id=" + student + " AND product_id=" + listing));
     }
 
     @Test void listingSort() throws Exception {
@@ -122,7 +144,7 @@ class MarketplaceTest {
     }
 
     org.springframework.test.web.servlet.ResultActions login(String username, String password) throws Exception {
-        return mvc.perform(post("/api/auth/login").session(session).header("X-CSRF-TOKEN", token)
+        return mvc.perform(post("/api/auth/internal/login").session(session).header("X-CSRF-TOKEN", token)
                 .contentType("application/json").content("{\"username\":\"" + username + "\",\"password\":\"" + password + "\"}"));
     }
 
@@ -419,7 +441,7 @@ class MarketplaceTest {
         assertEquals(3,number("SELECT COUNT(*) FROM admin_audit WHERE action_name LIKE 'CATEGORY_%' AND actor_id=" + admin));
         mvc.perform(post("/api/admin/accounts").session(session).header("X-CSRF-TOKEN",token)
                 .contentType("application/json").content("""
-                        {"username":"temporary","email":"temporary@vku.udn.vn","password":"Temporary123!","role":"STUDENT"}
+                        {"username":"temporary","email":"temporary@vku.udn.vn","password":"Temporary123!","role":"MODERATOR"}
                         """)).andExpect(status().isCreated());
         long id = number("SELECT user_id FROM user WHERE username='temporary'");
         change("accounts/" + id + "/status","{\"status\":\"DISABLED\"}").andExpect(status().isNoContent());

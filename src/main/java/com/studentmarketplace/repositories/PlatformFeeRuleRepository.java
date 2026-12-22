@@ -25,40 +25,6 @@ public class PlatformFeeRuleRepository {
         return rules;
     }
 
-    public Optional<PlatformFeeRule> findById(Long feeRuleId) throws SQLException {
-        String sql = "SELECT * FROM platform_fee_rule WHERE fee_rule_id = ?";
-        try (Connection connection = DatabaseConnection.getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql)) {
-            statement.setLong(1, feeRuleId);
-            try (ResultSet resultSet = statement.executeQuery()) {
-                if (resultSet.next()) {
-                    return Optional.of(mapPlatformFeeRule(resultSet));
-                }
-            }
-        }
-        return Optional.empty();
-    }
-
-    public List<PlatformFeeRule> findActiveRules() throws SQLException {
-        String sql = "SELECT * FROM platform_fee_rule WHERE is_active = TRUE "
-                + "ORDER BY effective_from DESC";
-        List<PlatformFeeRule> rules = new ArrayList<>();
-        try (Connection connection = DatabaseConnection.getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql);
-             ResultSet resultSet = statement.executeQuery()) {
-            while (resultSet.next()) {
-                rules.add(mapPlatformFeeRule(resultSet));
-            }
-        }
-        return rules;
-    }
-
-    public Optional<PlatformFeeRule> findActiveAt(LocalDateTime dateTime) throws SQLException {
-        try (Connection connection = DatabaseConnection.getConnection()) {
-            return findActiveAt(connection, dateTime);
-        }
-    }
-
     public Optional<PlatformFeeRule> findActiveAt(Connection connection, LocalDateTime dateTime) throws SQLException {
         String sql = "SELECT * FROM platform_fee_rule "
                 + "WHERE is_active = TRUE "
@@ -75,14 +41,6 @@ public class PlatformFeeRuleRepository {
             }
         }
         return Optional.empty();
-    }
-
-    public Optional<PlatformFeeRule> findActiveRule(LocalDateTime dateTime) throws SQLException {
-        return findActiveAt(dateTime);
-    }
-
-    public Optional<PlatformFeeRule> findCurrent() throws SQLException {
-        return findActiveAt(LocalDateTime.now());
     }
 
     public Long insert(Connection connection, PlatformFeeRule rule) throws SQLException {
@@ -107,34 +65,10 @@ public class PlatformFeeRuleRepository {
         }
     }
 
-    public int update(PlatformFeeRule rule) throws SQLException {
-        String sql = "UPDATE platform_fee_rule "
-                + "SET fee_rate = ?, effective_from = ?, effective_to = ?, is_active = ? "
-                + "WHERE fee_rule_id = ?";
-        try (Connection connection = DatabaseConnection.getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql)) {
-            statement.setBigDecimal(1, rule.getFeeRate());
-            statement.setObject(2, rule.getEffectiveFrom());
-            statement.setObject(3, rule.getEffectiveTo());
-            statement.setBoolean(4, rule.getActive() != null ? rule.getActive() : true);
-            statement.setLong(5, rule.getFeeRuleId());
-            return statement.executeUpdate();
-        }
-    }
-
     public int deactivate(Connection connection, Long feeRuleId) throws SQLException {
         String sql = "UPDATE platform_fee_rule SET is_active = FALSE "
                 + "WHERE fee_rule_id = ? AND is_active = TRUE";
         try (PreparedStatement statement = connection.prepareStatement(sql)) {
-            statement.setLong(1, feeRuleId);
-            return statement.executeUpdate();
-        }
-    }
-
-    public int delete(Long feeRuleId) throws SQLException {
-        String sql = "DELETE FROM platform_fee_rule WHERE fee_rule_id = ?";
-        try (Connection connection = DatabaseConnection.getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setLong(1, feeRuleId);
             return statement.executeUpdate();
         }

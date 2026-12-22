@@ -42,20 +42,19 @@
                     <span th:if="${googleStatus.linked}" class="link-state google-linked">Đã liên kết</span>
                     <span th:unless="${googleStatus.linked}" class="link-state">Chưa liên kết</span>
                 </div>
-                <form th:if="${!googleStatus.linked and googleStatus.eligible and googleStatus.enabled}"
+                <form th:if="${!googleStatus.linked and googleStatus.eligible}"
                       th:action="@{/account/google/link}" method="post">
                     <button type="submit" class="secondary">Liên kết</button>
                 </form>
             </div>
             <form th:if="${allowGoogleReset and googleStatus.linked}" th:action="@{/account/google/reset}" method="post">
                 <p class="hint">Xác thực lại bằng Google VKU để thiết lập mật khẩu mà không cần mật khẩu hiện tại.</p>
-                <button class="secondary" type="submit" th:text="${siteAccount.passwordEnabled ? 'Đặt lại qua Google VKU' : 'Tạo mật khẩu'}"></button>
+                <button class="secondary" type="submit">Đặt lại qua Google VKU</button>
             </form>
             <th:block th:unless="${googleStatus.linked}">
                 <p class="hint" th:if="${allowGoogleReset}">Cần liên kết Google VKU để khôi phục mật khẩu khi quên.</p>
                 <p class="hint" th:unless="${googleStatus.eligible}">Chỉ hỗ trợ liên kết với email đăng ký có đuôi @vku.udn.vn.</p>
-                <p class="hint" th:if="${googleStatus.eligible and !googleStatus.enabled}">Đăng nhập Google chưa được bật trên hệ thống.</p>
-                <p class="hint" th:if="${googleStatus.eligible and googleStatus.enabled}">Chọn tài khoản Google trùng với email VKU ở trên.</p>
+                <p class="hint" th:if="${googleStatus.eligible}">Chọn tài khoản Google trùng với email VKU ở trên.</p>
             </th:block>
             <div role="status" th:switch="${param.googleLink != null ? param.googleLink[0] : ''}">
                 <p th:case="'linked'" class="google-linked" th:if="${googleStatus.linked}">Liên kết thành công. Bạn có thể đăng nhập bằng Google VKU.</p>

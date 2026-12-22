@@ -15,5 +15,3 @@
 .work dialog textarea { min-height: 7rem; }
 .work dialog h2 { margin-bottom: 1rem; }
 .work .admin-summary strong { font-size: 1.5rem; }
-.work .summary-link { display: block; text-decoration: none; }
-.work .summary-link:hover { text-decoration: underline; }

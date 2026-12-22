@@ -42,21 +42,6 @@ public class SupportTicketRepository {
         return tickets;
     }
 
-    public List<SupportTicket> findByAdminId(Long adminId) throws SQLException {
-        String sql = "SELECT * FROM support_ticket WHERE assigned_admin_id = ?";
-        List<SupportTicket> tickets = new ArrayList<>();
-        try (Connection connection = DatabaseConnection.getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql)) {
-            statement.setLong(1, adminId);
-            try (ResultSet resultSet = statement.executeQuery()) {
-                while (resultSet.next()) {
-                    tickets.add(mapSupportTicket(resultSet));
-                }
-            }
-        }
-        return tickets;
-    }
-
     public List<SupportTicket> findByStatus(String status) throws SQLException {
         String sql = """
                 SELECT * FROM support_ticket WHERE (? IS NULL OR status = ?)
@@ -106,16 +91,6 @@ public class SupportTicketRepository {
                 """;
         try (PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setLong(1, adminId);
-            statement.setLong(2, ticketId);
-            return statement.executeUpdate();
-        }
-    }
-
-    public int updateStatus(Long ticketId, String status) throws SQLException {
-        String sql = "UPDATE support_ticket SET status = ? WHERE ticket_id = ?";
-        try (Connection connection = DatabaseConnection.getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql)) {
-            statement.setString(1, status);
             statement.setLong(2, ticketId);
             return statement.executeUpdate();
         }

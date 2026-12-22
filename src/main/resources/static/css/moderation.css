@@ -5,10 +5,6 @@
 .moderation-form { display: grid; gap: 0.85rem; }
 .moderation-editor { margin-bottom: 1rem; }
 .moderation-editor form { margin-top: 0.8rem; }
-.moderation-row { display: grid; gap: 0.75rem; overflow-wrap: anywhere; }
-.moderation-row p { margin: 0; }
-.moderation-row select { width: auto; min-width: 10rem; }
-.moderation-row .case-detail { white-space: pre-wrap; }
 .report-resolution { display: grid; gap: 0.7rem; }
 .admin-table-wrap { border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); }
 .admin-table-wrap { overflow-x: auto; }

@@ -12,13 +12,13 @@ import org.springframework.web.multipart.MaxUploadSizeExceededException;
 
 import com.studentmarketplace.services.AuthService;
 import com.studentmarketplace.services.AdministrationService;
-import com.studentmarketplace.services.RegistrationMailer;
+import com.studentmarketplace.services.PasswordResetMailer;
 import com.studentmarketplace.services.MessagingService;
-import com.studentmarketplace.services.RegistrationVerification;
+import com.studentmarketplace.services.PasswordResetVerification;
 import com.studentmarketplace.services.SellerListingService;
 import com.studentmarketplace.services.TradeService;
 
-@RestControllerAdvice(basePackageClasses = RegisterController.class)
+@RestControllerAdvice(basePackageClasses = LoginController.class)
 public class ApiExceptionHandler {
     public record ApiError(String message) {}
 
@@ -52,13 +52,13 @@ public class ApiExceptionHandler {
         return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(new ApiError(exception.getMessage()));
     }
 
-    @ExceptionHandler(RegistrationMailer.DeliveryException.class)
-    public ResponseEntity<ApiError> deliveryUnavailable(RegistrationMailer.DeliveryException exception) {
+    @ExceptionHandler(PasswordResetMailer.DeliveryException.class)
+    public ResponseEntity<ApiError> deliveryUnavailable(PasswordResetMailer.DeliveryException exception) {
         return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(new ApiError(exception.getMessage()));
     }
 
-    @ExceptionHandler(RegistrationVerification.SendLimitException.class)
-    public ResponseEntity<ApiError> sendLimited(RegistrationVerification.SendLimitException exception) {
+    @ExceptionHandler(PasswordResetVerification.SendLimitException.class)
+    public ResponseEntity<ApiError> sendLimited(PasswordResetVerification.SendLimitException exception) {
         return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS).body(new ApiError(exception.getMessage()));
     }
 

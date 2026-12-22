@@ -68,12 +68,6 @@
                         </select>
                     </label>
                     <label th:classappend="${pendingEmail != null} ? 'full-width'">Ngành học <span class="required-mark" aria-hidden="true">*</span> <input name="major" placeholder="Nhập ngành học" maxlength="120" required></label>
-                    <th:block th:if="${offerPassword == true}">
-                        <h2 class="full-width">Mật khẩu đăng nhập (không bắt buộc)</h2>
-                        <p class="full-width hint">Để trống nếu bạn chỉ muốn đăng nhập bằng Google VKU.</p>
-                        <label>Mật khẩu mới<input name="newPassword" autocomplete="new-password" type="password" minlength="8" placeholder="Tối thiểu 8 ký tự"></label>
-                        <label>Xác nhận mật khẩu<input name="confirmPassword" autocomplete="new-password" type="password" minlength="8"></label>
-                    </th:block>
                     <div class="full-width form-actions"><button type="submit" th:text="${pendingEmail != null ? 'Hoàn tất đăng ký' : 'Lưu hồ sơ'}">Lưu hồ sơ</button></div>
                 </fieldset>
             </form>

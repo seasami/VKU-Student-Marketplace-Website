@@ -77,7 +77,7 @@
                     <label>Email <input name="email" type="email" maxlength="254" required></label>
                     <div th:replace="~{layout/fields :: password('password', 'Mật khẩu', 'new-password', 8)}"></div>
                     <label>Vai trò
-                        <select name="role"><option value="STUDENT">Sinh viên</option><option value="MODERATOR">Kiểm duyệt viên</option><option value="ADMIN">Quản trị viên</option></select>
+                        <select name="role"><option value="MODERATOR">Kiểm duyệt viên</option><option value="ADMIN">Quản trị viên</option></select>
                     </label>
                     <div class="marketplace-actions">
                         <button type="submit">Tạo tài khoản</button>

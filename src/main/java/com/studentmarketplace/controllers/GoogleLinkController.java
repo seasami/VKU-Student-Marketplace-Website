@@ -5,7 +5,6 @@ import java.sql.SQLException;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
 import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
 import org.springframework.security.oauth2.client.web.DefaultOAuth2AuthorizationRequestResolver;
 import org.springframework.security.oauth2.client.web.HttpSessionOAuth2AuthorizationRequestRepository;
@@ -15,7 +14,6 @@ import org.springframework.web.bind.annotation.PostMapping;
 import com.studentmarketplace.services.GoogleAccountService;
 
 @Controller
-@ConditionalOnExpression("!'${marketplace.auth-mode}'.equalsIgnoreCase('local')")
 public class GoogleLinkController {
     private final GoogleAccountService google;
     private final DefaultOAuth2AuthorizationRequestResolver resolver;

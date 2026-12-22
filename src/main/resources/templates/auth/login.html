@@ -3,37 +3,43 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Đăng nhập · VKU Student Marketplace</title>
+    <title th:text="${internal ? 'Đăng nhập nội bộ · VKU Marketplace' : 'Đăng nhập · VKU Marketplace'}">Đăng nhập · VKU Student Marketplace</title>
     <link rel="stylesheet" href="/css/marketplace.css">
-    <script type="module" src="/js/marketplace.js"></script>
+    <script type="module" src="/js/site.js"></script>
     <link rel="stylesheet" th:href="@{/css/storefront.css}">
 </head>
-<body class="storefront" th:with="authPage=true">
-    <header th:replace="~{layout/header :: siteHeader}"></header>
-    <main id="main-content" tabindex="-1" class="auth-layout">
+<body class="auth-page" th:with="authPage=true">
+    <main id="main-content" class="auth-layout" th:attr="data-csrf=${_csrf.token},data-csrf-header=${_csrf.headerName}">
         <section class="auth-panel" aria-labelledby="login-title">
-            <h1 id="login-title">Đăng nhập</h1>
-            <p th:if="${param.googleError != null}" role="alert">Không thể đăng nhập. Hãy dùng tài khoản Google VKU đã xác minh.</p>
-            <a th:if="${googleEnabled}" class="google-signin" href="/oauth2/authorization/google">Tiếp tục với Google VKU</a>
-            <p th:if="${linkEmail != null}">Nhập mật khẩu tài khoản hiện tại để liên kết với <strong th:text="${linkEmail}"></strong>.</p>
-            <p th:if="${adminOnly and linkEmail == null}">Đăng nhập dành cho quản trị viên và kiểm duyệt viên</p>
+            <img class="auth-logo" src="/images/logo.png" width="1200" height="613" alt="VKU">
+            <p class="auth-welcome" th:text="${internal or linkEmail != null ? 'VKU Marketplace' : 'Chào mừng bạn đến với'}"></p>
+            <h1 id="login-title" th:text="${internal ? 'Đăng nhập nội bộ' : (linkEmail != null ? 'Liên kết tài khoản' : 'VKU Marketplace')}"></h1>
+            <th:block th:if="${!internal and linkEmail == null}">
+                <p class="auth-description">Mua bán, trao đổi và kết nối<br>cùng cộng đồng VKU</p>
+                <p th:if="${param.googleError != null}" class="status error" role="alert">Không thể đăng nhập. Hãy dùng tài khoản Google VKU đã xác minh.</p>
+                <a class="google-signin" href="/oauth2/authorization/google">
+                    <svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24">
+                        <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 0 1-2.2 3.32v2.76h3.56c2.08-1.92 3.28-4.74 3.28-8.09Z"/>
+                        <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.56-2.76c-.99.66-2.25 1.06-3.72 1.06-2.86 0-5.29-1.93-6.16-4.53H2.16v2.84A11 11 0 0 0 12 23Z"/>
+                        <path fill="#FBBC05" d="M5.84 14.11a6.6 6.6 0 0 1 0-4.22V7.05H2.16a11 11 0 0 0 0 9.9Z"/>
+                        <path fill="#EA4335" d="M12 5.36c1.62 0 3.07.56 4.21 1.65l3.15-3.15A10.58 10.58 0 0 0 12 1a11 11 0 0 0-9.84 6.05l3.68 2.84C6.71 7.29 9.14 5.36 12 5.36Z"/>
+                    </svg>
+                    Tiếp tục với Google
+                </a>
+                <p class="auth-hint">Sử dụng email <strong>@vku.udn.vn</strong></p>
+            </th:block>
+            <p class="auth-description" th:if="${linkEmail != null}">Nhập mật khẩu tài khoản hiện tại để liên kết với <strong th:text="${linkEmail}"></strong>.</p>
             <p class="status" role="status" aria-live="polite" hidden></p>
-            <form method="post" data-auth="login">
-                <input th:if="${linkEmail != null}" type="hidden" name="linkGoogle" value="true">
+            <form th:if="${internal or linkEmail != null}" method="post" th:data-auth="${internal ? 'internal/login' : 'google/link'}">
                 <label th:if="${linkEmail == null}">Tên người dùng
                     <input name="username" autocomplete="username" maxlength="100" required autofocus>
                 </label>
                 <div th:replace="~{layout/fields :: password('password', 'Mật khẩu', 'current-password', null)}"></div>
                 <button type="submit" th:text="${linkEmail != null ? 'Liên kết tài khoản' : 'Đăng nhập'}">Đăng nhập</button>
             </form>
-            <a th:if="${linkEmail == null}" href="/forgot-password">Quên mật khẩu?</a>
-            <p class="footnote">Chưa có tài khoản? <a href="/register">Đăng ký tài khoản</a></p>
+            <a class="auth-recovery" th:if="${internal}" href="/forgot-password">Quên mật khẩu nhân sự?</a>
         </section>
-        <figure class="auth-visual">
-            <img th:src="@{/images/demo-listings/ba-lo-xanh.jpg}" alt="" loading="lazy" decoding="async">
-            <figcaption>Mua bán cùng cộng đồng VKU</figcaption>
-        </figure>
+        <a class="auth-back" href="/index"><span aria-hidden="true">←</span> Quay lại trang chủ</a>
     </main>
-    <footer th:replace="~{layout/footer :: siteFooter}"></footer>
 </body>
 </html>

@@ -251,34 +251,6 @@ public class ProductRepository {
         return Optional.empty();
     }
 
-    public Optional<Product> findByTitle(String title) throws SQLException {
-        String sql = "SELECT * FROM product WHERE title = ?";
-        try (Connection connection = DatabaseConnection.getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql)) {
-            statement.setString(1, title);
-            try (ResultSet resultSet = statement.executeQuery()) {
-                if (resultSet.next()) {
-                    return Optional.of(mapProduct(resultSet));
-                }
-            }
-        }
-        return Optional.empty();
-    }
-
-    public Optional<Product> findBySellerId(Long sellerId) throws SQLException {
-        String sql = "SELECT * FROM product WHERE seller_id = ?";
-        try (Connection connection = DatabaseConnection.getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql)) {
-            statement.setLong(1, sellerId);
-            try (ResultSet resultSet = statement.executeQuery()) {
-                if (resultSet.next()) {
-                    return Optional.of(mapProduct(resultSet));
-                }
-            }
-        }
-        return Optional.empty();
-    }
-
     public List<Product> search(String title, Long categoryId, Long sellerId, String description, BigDecimal price, Integer stockQuantity, String itemCondition, String status) throws SQLException {
         String sql = "SELECT * FROM product WHERE 1=1";
         List<Object> parameters = new ArrayList<>();
@@ -331,12 +303,6 @@ public class ProductRepository {
         return products;
     }
 
-    public Long insert(Product product) throws SQLException {
-        try (Connection connection = DatabaseConnection.getConnection()) {
-            return insert(connection, product);
-        }
-    }
-
     public Long insert(Connection connection, Product product) throws SQLException {
         String sql = "INSERT INTO product (seller_id, category_id, title, description, price, stock_quantity, item_condition, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?)";
         try (PreparedStatement statement = connection.prepareStatement(sql, PreparedStatement.RETURN_GENERATED_KEYS)) {
@@ -359,32 +325,6 @@ public class ProductRepository {
                     throw new SQLException("Tạo sản phẩm thất bại. Không nhận được ID.");
                 }
             }
-        }
-    }
-
-    public int update(Product product) throws SQLException {
-        String sql = "UPDATE product SET seller_id = ?, category_id = ?, title = ?, description = ?, price = ?, stock_quantity = ?, item_condition = ?, status = ? WHERE product_id = ?";
-        try (Connection connection = DatabaseConnection.getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql)) {
-            statement.setLong(1, product.getSellerId());
-            statement.setLong(2, product.getCategoryId());
-            statement.setString(3, product.getTitle());
-            statement.setString(4, product.getDescription());
-            statement.setBigDecimal(5, product.getPrice());
-            statement.setInt(6, product.getStockQuantity());
-            statement.setString(7, product.getItemCondition());
-            statement.setString(8, product.getStatus());
-            statement.setLong(9, product.getProductId());
-            return statement.executeUpdate();
-        }
-    }
-
-    public int delete(Long productId) throws SQLException {
-        String sql = "DELETE FROM product WHERE product_id = ?";
-        try (Connection connection = DatabaseConnection.getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql)) {
-            statement.setLong(1, productId);
-            return statement.executeUpdate();
         }
     }
 

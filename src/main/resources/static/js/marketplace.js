@@ -4,11 +4,11 @@ const status = document.querySelector(".status");
 const authForm = document.querySelector("[data-auth]");
 const profileForm = document.querySelector("[data-profile]");
 
-function showMessage(message, isError = false, isSuccess = false) {
+function showMessage(message, isError = false) {
     status.hidden = !message;
     status.textContent = message;
     status.classList.toggle("error", isError);
-    status.classList.toggle("is-success", isSuccess);
+    status.classList.remove("is-success");
 }
 
 export async function request(path, method = "GET", payload) {
@@ -68,53 +68,8 @@ for (const input of document.querySelectorAll("[data-max-bytes]")) {
 
 if (authForm) {
     const action = authForm.dataset.auth;
-    const sendCode = authForm.querySelector("[data-send-code]");
     const submit = authForm.querySelector("button[type=submit]");
     const password = authForm.querySelector("[data-max-bytes]");
-    let verificationRequired = false;
-    if (action === "login" && new URLSearchParams(location.search).has("registered")) {
-        showMessage("Đăng ký thành công. Bạn có thể đăng nhập.", false, true);
-    }
-    if (sendCode) {
-        const email = authForm.elements.namedItem("email");
-        const code = authForm.elements.namedItem("code");
-        const fields = authForm.querySelector("[data-verification-fields]");
-        request("/api/auth/register/options").then(options => {
-            verificationRequired = options.emailVerificationRequired;
-            fields.hidden = !verificationRequired;
-            code.disabled = !verificationRequired;
-            sendCode.disabled = !verificationRequired;
-            submit.disabled = false;
-        }).catch(error => showMessage(error.message, true));
-        email.addEventListener("input", () => {
-            code.value = "";
-            showMessage("");
-        });
-        sendCode.addEventListener("click", async () => {
-            if (!email.reportValidity()) {
-                return;
-            }
-            const address = email.value;
-            const finish = setButtonBusy(sendCode, "Đang gửi mã…");
-            submit.disabled = true;
-            showMessage("");
-            try {
-                const result = await request("/api/auth/register/code", "POST", { email: address });
-                if (email.value === address) {
-                    showMessage(result.message, false, true);
-                    code.value = "";
-                    code.focus();
-                }
-            } catch (error) {
-                if (email.value === address) {
-                    showMessage(error.message, true);
-                }
-            } finally {
-                finish();
-                submit.disabled = false;
-            }
-        });
-    }
     authForm.addEventListener("submit", async (event) => {
         event.preventDefault();
         if (password) {
@@ -123,26 +78,19 @@ if (authForm) {
                 return;
             }
         }
-        const finish = setButtonBusy(submit, action === "register" ? "Đang đăng ký…" : "Đang đăng nhập…");
-        if (verificationRequired) {
-            sendCode.disabled = true;
-        }
+        const finish = setButtonBusy(submit, "Đang đăng nhập…");
         showMessage("");
         try {
             const payload = Object.fromEntries(new FormData(authForm));
-            if (payload.linkGoogle) payload.linkGoogle = true;
             const result = await request(`/api/auth/${action}`, "POST", payload);
             const next = new URLSearchParams(location.search).get("next");
             const listingPath = typeof next === "string" && /^\/marketplace\/[0-9]+$/.test(next) ? next : null;
             const destination = result.nextPage === "/marketplace" && listingPath ? listingPath : result.nextPage;
-            location.assign(action === "register" ? "/login?registered=1" : destination);
+            location.assign(destination);
         } catch (error) {
             showMessage(error.message, true);
         } finally {
             finish();
-            if (verificationRequired) {
-                sendCode.disabled = false;
-            }
         }
     });
 }

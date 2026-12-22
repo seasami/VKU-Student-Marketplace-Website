@@ -17,9 +17,9 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.mock.web.MockHttpServletRequest;
 
-@SpringBootTest(properties = {"marketplace.auth-mode=hybrid", "GOOGLE_CLIENT_ID=test", "GOOGLE_CLIENT_SECRET=test"})
+@SpringBootTest(properties = {"GOOGLE_CLIENT_ID=test", "GOOGLE_CLIENT_SECRET=test"})
 @EnabledIfEnvironmentVariable(named="DB_URL", matches="jdbc:mysql://127[.]0[.]0[.]1:3306/market_test_[a-f0-9]{32}")
-class HybridLoginTest {
+class LegacyLoginTest {
     @Autowired AuthService auth;
 
     @Autowired GoogleAccountService google;
@@ -34,7 +34,7 @@ class HybridLoginTest {
     @Test void linkGoogleFromSettings() throws Exception {
         var mvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
         String email = "settings@vku.udn.vn";
-        var id = new UserService().createStudentAccount("settingsuser", email, "Testing123!");
+        var id = GoogleAccountTest.createLegacyStudent("settingsuser", email, "Testing123!");
         var request = new MockHttpServletRequest();
         request.setRemoteAddr("192.0.2.74");
         assertEquals(AuthService.LoginResult.SUCCESS, auth.login(request, "settingsuser", "Testing123!").result());
@@ -81,14 +81,14 @@ class HybridLoginTest {
         var mvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
         mvc.perform(get("/forgot-password")).andExpect(status().isOk());
         mvc.perform(post("/api/account/password/reset-code")).andExpect(status().isForbidden());
-        class Mail extends RegistrationMailer {
+        class Mail extends PasswordResetMailer {
             String sent;
             Mail() { super(null, "test", "test", "test", "test"); }
             @Override public void send(String email, String code, String purpose) { sent = code; }
         }
         var mail = new Mail();
-        var verification = new RegistrationVerification(mail, java.time.Clock.systemUTC());
-        var service = new AuthService(verification, true, null, auth.mode);
+        var verification = new PasswordResetVerification(mail, java.time.Clock.systemUTC());
+        var service = new AuthService(verification, null);
         var users = new com.studentmarketplace.repositories.UserRepository();
         for (String role : java.util.List.of("ADMIN", "MODERATOR", "STUDENT")) {
             String name = "recover" + role;
@@ -105,7 +105,6 @@ class HybridLoginTest {
                 continue;
             }
             assertNotNull(mail.sent);
-            assertThrows(IllegalArgumentException.class, () -> verification.requireValidCode(request.getSession(), email, mail.sent));
             service.resetPassword(request, email, mail.sent, "NewTesting123!");
             assertTrue(service.getHeaderAccount(previous).isEmpty());
             assertTrue(com.studentmarketplace.utilities.PasswordUtil.verifyPassword("NewTesting123!", users.findById(id).orElseThrow().getPasswordHash()));
@@ -113,13 +112,13 @@ class HybridLoginTest {
         }
     }
 
-    @Test void hybridRegistrationWithPassword() throws Exception {
+    @Test void googleRegistrationIgnoresInjectedPassword() throws Exception {
         var mvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
         var request = new MockHttpServletRequest();
         assertEquals("/student-profile", google.begin(request, token("hybridnew@vku.udn.vn")));
         var session = (MockHttpSession) request.getSession();
         mvc.perform(get("/student-profile").session(session)).andExpect(status().isOk())
-                .andExpect(content().string(org.hamcrest.Matchers.containsString("newPassword")));
+                .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("newPassword"))));
         String profile = """
                 {"fullName":"Mai Thu","gender":"FEMALE","dob":"01/01/2003","studentCode":"VKU009",
                  "faculty":"Khoa Kinh tế số","major":"Kinh tế","phone":"0900000092",
@@ -127,22 +126,22 @@ class HybridLoginTest {
                 """;
         mvc.perform(put("/api/students/google/profile").session(session).with(csrf())
                 .contentType("application/json").content(profile)).andExpect(status().isOk());
-        assertEquals(AuthService.LoginResult.SUCCESS, auth.login(new MockHttpServletRequest(), "hybridnew", "Testing123!").result());
+        assertEquals(AuthService.LoginResult.INVALID_CREDENTIALS, auth.login(new MockHttpServletRequest(), "hybridnew", "Testing123!").result());
     }
 
     @Test void resetExpiresAndLimitsAttempts() {
-        class Mail extends RegistrationMailer {
+        class Mail extends PasswordResetMailer {
             String sent;
             Mail() { super(null, "test", "test", "test", "test"); }
             @Override public void send(String email, String code, String purpose) { sent = code; }
         }
         var mail = new Mail();
         var clock = java.time.Clock.systemUTC();
-        var verification = new RegistrationVerification(mail, clock);
+        var verification = new PasswordResetVerification(mail, clock);
         var session = new MockHttpSession();
         String email = "staff@example.com";
         verification.sendReset(session, email, true);
-        var later = new RegistrationVerification(mail, java.time.Clock.offset(clock, java.time.Duration.ofMinutes(11)));
+        var later = new PasswordResetVerification(mail, java.time.Clock.offset(clock, java.time.Duration.ofMinutes(11)));
         assertThrows(IllegalArgumentException.class, () -> later.consumeReset(session, email, mail.sent));
         later.sendReset(session, email, true);
         String wrong = "111111".equals(mail.sent) ? "222222" : "111111";
@@ -153,7 +152,6 @@ class HybridLoginTest {
     }
 
     @Test void bothMethodsEnabled() throws Exception {
-        assertTrue(auth.mode.googleEnabled());
         var request = new MockHttpServletRequest();
         request.setRemoteAddr("192.0.2.72");
         assertEquals(AuthService.LoginResult.SUCCESS, auth.login(request, "minh_anh_mau", "ChoSinhVien2026!").result());

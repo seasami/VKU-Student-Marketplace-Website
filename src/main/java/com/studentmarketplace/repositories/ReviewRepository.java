@@ -73,51 +73,6 @@ public class ReviewRepository {
         return reviews;
     }
 
-    public List<Review> findByReviewerId(Long reviewerId) throws SQLException {
-        String sql = "SELECT * FROM review WHERE hidden=FALSE AND reviewer_id = ?";
-        List<Review> reviews = new ArrayList<>();
-        try (Connection connection = DatabaseConnection.getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql)) {
-            statement.setLong(1, reviewerId);
-            try (ResultSet resultSet = statement.executeQuery()) {
-                while (resultSet.next()) {
-                    reviews.add(mapReview(resultSet));
-                }
-            }
-        }
-        return reviews;
-    }
-
-    public List<Review> findByRevieweeId(Long revieweeId) throws SQLException {
-        String sql = "SELECT * FROM review WHERE hidden=FALSE AND reviewee_id = ?";
-        List<Review> reviews = new ArrayList<>();
-        try (Connection connection = DatabaseConnection.getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql)) {
-            statement.setLong(1, revieweeId);
-            try (ResultSet resultSet = statement.executeQuery()) {
-                while (resultSet.next()) {
-                    reviews.add(mapReview(resultSet));
-                }
-            }
-        }
-        return reviews;
-    }
-
-    public Optional<Review> findByOrderIdAndReviewerId(Long orderId, Long reviewerId) throws SQLException {
-        String sql = "SELECT * FROM review WHERE hidden=FALSE AND order_id = ? AND reviewer_id = ?";
-        try (Connection connection = DatabaseConnection.getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql)) {
-            statement.setLong(1, orderId);
-            statement.setLong(2, reviewerId);
-            try (ResultSet resultSet = statement.executeQuery()) {
-                if (resultSet.next()) {
-                    return Optional.of(mapReview(resultSet));
-                }
-            }
-        }
-        return Optional.empty();
-    }
-
     public boolean hasReviewed(Long orderId, Long reviewerId) throws SQLException {
         try (var c = DatabaseConnection.getConnection();
              var query = c.prepareStatement("SELECT 1 FROM review WHERE order_id=? AND reviewer_id=?")) {
@@ -126,12 +81,6 @@ public class ReviewRepository {
             try (var result = query.executeQuery()) {
                 return result.next();
             }
-        }
-    }
-
-    public Long insert(Review review) throws SQLException {
-        try (Connection connection = DatabaseConnection.getConnection()) {
-            return insert(connection, review);
         }
     }
 
@@ -159,26 +108,6 @@ public class ReviewRepository {
                     throw new SQLException("Thêm đánh giá thất bại. Không nhận được ID.");
                 }
             }
-        }
-    }
-
-    public int update(Review review) throws SQLException {
-        String sql = "UPDATE review SET rating = ?, comment = ? WHERE review_id = ?";
-        try (Connection connection = DatabaseConnection.getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql)) {
-            statement.setInt(1, review.getRating());
-            JdbcUtil.setNullableString(statement, 2, review.getComment());
-            statement.setLong(3, review.getReviewId());
-            return statement.executeUpdate();
-        }
-    }
-
-    public int delete(Long reviewId) throws SQLException {
-        String sql = "DELETE FROM review WHERE review_id = ?";
-        try (Connection connection = DatabaseConnection.getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql)) {
-            statement.setLong(1, reviewId);
-            return statement.executeUpdate();
         }
     }
 

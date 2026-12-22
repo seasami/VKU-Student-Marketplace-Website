@@ -47,12 +47,6 @@ public class MessageRepository {
         return Optional.empty();
     }
 
-    public Long insert(Message message) throws SQLException {
-        try (Connection connection = DatabaseConnection.getConnection()) {
-            return insert(connection, message);
-        }
-    }
-
     public int insertForParticipant(Long conversationId, Long sender, String body, byte[] image) throws SQLException {
         String sql = """
                 INSERT INTO message (conversation_id, buyer_id, seller_id, sender_id, body, image_data)
@@ -103,26 +97,6 @@ public class MessageRepository {
                     throw new SQLException("Thêm tin nhắn thất bại. Không nhận được ID.");
                 }
             }
-        }
-    }
-
-    public int markAsRead(Long messageId, Long userId) throws SQLException {
-        String sql = "UPDATE message SET read_at = CURRENT_TIMESTAMP WHERE message_id = ? AND sender_id <> ? AND read_at IS NULL";
-        try (Connection connection = DatabaseConnection.getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql)) {
-            statement.setLong(1, messageId);
-            statement.setLong(2, userId);
-            return statement.executeUpdate();
-        }
-    }
-
-    public int markConversationAsRead(Long conversationId, Long userId) throws SQLException {
-        String sql = "UPDATE message SET read_at = CURRENT_TIMESTAMP WHERE conversation_id = ? AND sender_id <> ? AND read_at IS NULL";
-        try (Connection connection = DatabaseConnection.getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql)) {
-            statement.setLong(1, conversationId);
-            statement.setLong(2, userId);
-            return statement.executeUpdate();
         }
     }
 

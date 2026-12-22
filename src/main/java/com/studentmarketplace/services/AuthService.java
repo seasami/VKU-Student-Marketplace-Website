@@ -54,56 +54,20 @@ public class AuthService {
     private final StudentRepository studentRepository = new StudentRepository();
     private final AdminRepository adminRepository = new AdminRepository();
     private final ModeratorRepository moderatorRepository = new ModeratorRepository();
-    private final RegistrationVerification registrationVerification;
-    private final boolean registrationVerificationEnabled;
-
+    private final PasswordResetVerification passwordResetVerification;
     private final LoginAttemptService attempts;
-    public final AuthMode mode;
+    static final String GOOGLE_ONLY = "!google";
 
-    public AuthService(RegistrationVerification registrationVerification, boolean registrationVerificationEnabled,
-                       LoginAttemptService attempts, AuthMode mode) {
-        this.mode = mode;
+    public AuthService(PasswordResetVerification passwordResetVerification, LoginAttemptService attempts) {
         this.attempts = attempts;
-        this.registrationVerification = registrationVerification;
-        this.registrationVerificationEnabled = registrationVerificationEnabled;
-    }
-
-    public boolean isRegistrationVerificationEnabled() {
-        return registrationVerificationEnabled;
-    }
-
-    public void sendRegistrationCode(HttpServletRequest request, String email) {
-        if (!mode.localStudents() || !registrationVerificationEnabled) {
-            throw new IllegalStateException("Chức năng gửi mã xác nhận đang tạm tắt.");
-        }
-        String address = ValidationUtil.requireVkuEmail(email);
-        registrationVerification.sendCode(request.getSession(), address);
-    }
-
-    public Long register(HttpServletRequest request, String username, String email, String password, String code)
-            throws SQLException {
-        if (!mode.localStudents()) throw new SecurityException("Hãy đăng ký bằng Google VKU.");
-        String address = ValidationUtil.requireVkuEmail(email);
-        if (!registrationVerificationEnabled) {
-            return userService.createStudentAccount(username, address, password);
-        }
-        HttpSession session = request.getSession(false);
-        if (session == null) {
-            throw new IllegalArgumentException("Hãy yêu cầu mã xác nhận email trước khi đăng ký.");
-        }
-        synchronized (WebUtils.getSessionMutex(session)) {
-            registrationVerification.requireValidCode(session, address, code);
-            Long userId = userService.createStudentAccount(username, address, password);
-            registrationVerification.clearCode(session);
-            return userId;
-        }
+        this.passwordResetVerification = passwordResetVerification;
     }
 
     public record LoginOutcome(LoginResult result, long retryAfter) {}
 
     public LoginOutcome login(HttpServletRequest request, String username, String password) throws SQLException {
         Optional<User> account = userRepository.findByUsername(username)
-                .filter(user -> mode.localStudents() || staff(user));
+                .filter(user -> staff(user) || (STUDENT.equals(user.getRole()) && passwordEnabled(user)));
         var check = attempts.verify(request.getRemoteAddr(), account.orElse(null), password);
         if (!check.valid()) return new LoginOutcome(LoginResult.INVALID_CREDENTIALS, check.retryAfter());
         if (account.get().getRole() == null) {
@@ -188,10 +152,6 @@ public class AuthService {
         return getSessionProfile(request).map(SessionProfile::completed).orElse(false);
     }
 
-    public Optional<String> getAccountStatus(HttpServletRequest request) throws SQLException {
-        return findSessionUser(request).map(User::getStatus);
-    }
-
     public Long getCurrentUserId(HttpServletRequest request) throws SQLException {
         return requireActiveAccount(request).getUserId();
     }
@@ -207,7 +167,7 @@ public class AuthService {
     }
 
     private boolean passwordEnabled(User user) {
-        return staff(user) || (mode.localStudents() && !"!google".equals(user.getPasswordHash()));
+        return !GOOGLE_ONLY.equals(user.getPasswordHash());
     }
 
     public boolean canChangePassword(HttpServletRequest request) throws SQLException {
@@ -250,7 +210,7 @@ public class AuthService {
         return session != null && session.getAttribute(GOOGLE_RESET) instanceof Proof proof
                 && java.time.Instant.now().isBefore(proof.until())
                 && findActiveSessionUser(request).filter(u -> "STUDENT".equals(u.getRole())
-                    && proof.account().equals(snapshot(u))).isPresent();
+                    && passwordEnabled(u) && proof.account().equals(snapshot(u))).isPresent();
     }
 
     public void requestReset(HttpServletRequest request, String email) throws SQLException {
@@ -259,7 +219,7 @@ public class AuthService {
                 && email.equalsIgnoreCase(u.getEmail())).orElse(null);
         var session = request.getSession();
         synchronized (WebUtils.getSessionMutex(session)) {
-            registrationVerification.sendReset(session, user == null ? email : user.getEmail(), user != null);
+            passwordResetVerification.sendReset(session, user == null ? email : user.getEmail(), user != null);
             session.setAttribute(STAFF_RESET, user == null ? null : snapshot(user));
         }
     }
@@ -270,14 +230,14 @@ public class AuthService {
         synchronized (WebUtils.getSessionMutex(session)) {
             User user;
             if (email == null) {
-                if (!mode.localStudents() || !googleVerified(request)) throw new SecurityException("Hãy xác thực lại Google VKU.");
+                if (!googleVerified(request)) throw new SecurityException("Hãy xác thực lại Google VKU.");
                 user = requireActiveAccount(request);
                 var proof = (Proof) session.getAttribute(GOOGLE_RESET);
                 session.removeAttribute(GOOGLE_RESET);
                 if (!proof.account().equals(snapshot(user))) throw new LoginRequiredException();
             } else {
                 ValidationUtil.requireEmail(email);
-                registrationVerification.consumeReset(session, email, code);
+                passwordResetVerification.consumeReset(session, email, code);
                 user = userRepository.findByEmail(email).filter(u -> staff(u) && ACTIVE.equals(u.getStatus())
                         && snapshot(u).equals(session.getAttribute(STAFF_RESET))).orElseThrow(LoginRequiredException::new);
                 session.removeAttribute(STAFF_RESET);
@@ -382,18 +342,6 @@ public class AuthService {
             default:
                 throw new SecurityException("Trạng thái tài khoản không hợp lệ.");
         }
-    }
-
-    public void makeAdmin(HttpServletRequest request, Long userId) throws SQLException {
-        requireAdmin(request, "gán quyền quản trị viên");
-        ValidationUtil.requireId(userId);
-        User user = userRepository.findById(userId)
-                .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy tài khoản với ID: " + userId));
-        if (ADMIN.equals(user.getRole())) {
-            throw new IllegalStateException("Tài khoản đã là quản trị viên.");
-        }
-        user.setRole(ADMIN);
-        userRepository.updateRole(user.getUserId(), ADMIN);
     }
 
     public void logout(HttpServletRequest request) {

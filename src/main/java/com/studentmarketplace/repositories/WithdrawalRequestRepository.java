@@ -26,12 +26,6 @@ public class WithdrawalRequestRepository {
         return Optional.empty();
     }
 
-    public List<WithdrawalRequest> findBySellerId(Long sellerId) throws SQLException {
-        try (Connection connection = DatabaseConnection.getConnection()) {
-            return findBySellerId(connection, sellerId);
-        }
-    }
-
     public List<WithdrawalRequest> findBySellerId(Connection connection, Long sellerId) throws SQLException {
         String sql = "SELECT * FROM withdrawal_request WHERE seller_id = ? ORDER BY withdrawal_id DESC";
         List<WithdrawalRequest> withdrawalRequests = new ArrayList<>();
@@ -62,12 +56,6 @@ public class WithdrawalRequestRepository {
         return withdrawalRequests;
     }
 
-    public Long insert(WithdrawalRequest withdrawalRequest) throws SQLException {
-        try (Connection connection = DatabaseConnection.getConnection()) {
-            return insert(connection, withdrawalRequest);
-        }
-    }
-
     public Long insert(Connection connection, WithdrawalRequest withdrawalRequest) throws SQLException {
         String sql = "INSERT INTO withdrawal_request (seller_id, amount, seller_note) VALUES (?, ?, ?)";
         try (PreparedStatement statement = connection.prepareStatement(sql, PreparedStatement.RETURN_GENERATED_KEYS)) {
@@ -88,12 +76,6 @@ public class WithdrawalRequestRepository {
         }
     }
 
-    public int approve(Long adminId, String adminNote, Long withdrawalRequestId) throws SQLException {
-        try (Connection connection = DatabaseConnection.getConnection()) {
-            return approve(connection, adminId, adminNote, withdrawalRequestId);
-        }
-    }
-
     public int approve(Connection connection, Long adminId, String adminNote, Long withdrawalRequestId) throws SQLException {
         String sql = "UPDATE withdrawal_request SET status = 'APPROVED', processed_at = CURRENT_TIMESTAMP, processed_by = ?, admin_note = ? WHERE withdrawal_id = ? AND status = 'PENDING'";
         try (PreparedStatement statement = connection.prepareStatement(sql)) {
@@ -104,12 +86,6 @@ public class WithdrawalRequestRepository {
         }
     }
 
-    public int reject(Long adminId, String adminNote, Long withdrawalRequestId) throws SQLException {
-        try (Connection connection = DatabaseConnection.getConnection()) {
-            return reject(connection, adminId, adminNote, withdrawalRequestId);
-        }
-    }
-
     public int reject(Connection connection, Long adminId, String adminNote, Long withdrawalRequestId) throws SQLException {
         String sql = "UPDATE withdrawal_request SET status = 'REJECTED', processed_at = CURRENT_TIMESTAMP, processed_by = ?, admin_note = ? WHERE withdrawal_id = ? AND status = 'PENDING'";
         try (PreparedStatement statement = connection.prepareStatement(sql)) {
@@ -117,12 +93,6 @@ public class WithdrawalRequestRepository {
             statement.setString(2, adminNote);
             statement.setLong(3, withdrawalRequestId);
             return statement.executeUpdate();
-        }
-    }
-
-    public int cancel(Long withdrawalRequestId, Long sellerId) throws SQLException {
-        try (Connection connection = DatabaseConnection.getConnection()) {
-            return cancel(connection, withdrawalRequestId, sellerId);
         }
     }
 

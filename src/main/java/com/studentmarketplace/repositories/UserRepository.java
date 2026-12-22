@@ -93,17 +93,6 @@ public class UserRepository {
             }
         }
     }
-    
-    public int update(Long userId, String username, String email) throws SQLException {
-        String sql = "UPDATE user SET username = ?, email = ? WHERE user_id = ? AND role = 'ADMIN'";
-        try (Connection connection = DatabaseConnection.getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql)) {
-            statement.setString(1, username);
-            statement.setString(2, email);
-            statement.setLong(3, userId);
-            return statement.executeUpdate();
-        }
-    }
 
     public Optional<String> findStatusForUpdate(Connection connection, Long userId) throws SQLException {
         String sql = "SELECT status FROM user WHERE user_id = ? FOR UPDATE";
@@ -112,32 +101,6 @@ public class UserRepository {
             try (ResultSet resultSet = statement.executeQuery()) {
                 return resultSet.next() ? Optional.of(resultSet.getString("status")) : Optional.empty();
             }
-        }
-    }
-
-    public int updateStatus(Long userId, String status) throws SQLException {
-        try (Connection connection = DatabaseConnection.getConnection()) {
-            return updateStatus(connection, userId, status);
-        }
-    }
-
-    public int updateStatus(Connection connection, Long userId, String status) throws SQLException {
-        String sql = "UPDATE user SET status = ? WHERE user_id = ? AND status <> ?";
-        try (PreparedStatement statement = connection.prepareStatement(sql)) {
-            statement.setString(1, status);
-            statement.setLong(2, userId);
-            statement.setString(3, status);
-            return statement.executeUpdate();
-        }
-    }
-
-    public int updatePassword(Long userId, String passwordHash) throws SQLException {
-        String sql = "UPDATE user SET password_hash = ? WHERE user_id = ?";
-        try (Connection connection = DatabaseConnection.getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql)) {
-            statement.setString(1, passwordHash);
-            statement.setLong(2, userId);
-            return statement.executeUpdate();
         }
     }
 
@@ -153,16 +116,6 @@ public class UserRepository {
             statement.setString(1, newPasswordHash);
             statement.setLong(2, userId);
             statement.setString(3, currentPasswordHash);
-            return statement.executeUpdate();
-        }
-    }
-
-    public int updateRole(Long userId, String role) throws SQLException {
-        String sql = "UPDATE user SET role = ? WHERE user_id = ?";
-        try (Connection connection = DatabaseConnection.getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql)) {
-            statement.setString(1, role);
-            statement.setLong(2, userId);
             return statement.executeUpdate();
         }
     }

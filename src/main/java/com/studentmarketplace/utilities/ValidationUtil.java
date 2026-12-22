@@ -43,30 +43,10 @@ public class ValidationUtil {
         }
     }
 
-    public static void requireNumber(String numberStr, String fieldName) {
-        requireText(numberStr, fieldName, 100);
-        try {
-            Double.parseDouble(numberStr);
-        } catch (NumberFormatException e) {
-            throw new IllegalArgumentException(fieldName + " phải là một số hợp lệ.");
-        }
-        if (Double.parseDouble(numberStr) < 0) {
-            throw new IllegalArgumentException(fieldName + " phải là một số không âm.");
-        }
-    }
-
     public static void requireDate(String dateStr, String fieldName) {
         requireText(dateStr, fieldName, 10);
         if (!dateStr.matches("^\\d{2}/\\d{2}/\\d{4}$")) {
             throw new IllegalArgumentException(fieldName + " phải có định dạng dd/MM/yyyy.");
-        }
-    }
-
-    public static void numRange(String numberStr, String fieldName, double min, double max) {
-        requireNumber(numberStr, fieldName);
-        double number = Double.parseDouble(numberStr);
-        if (number < min || number > max) {
-            throw new IllegalArgumentException(fieldName + " phải nằm trong khoảng từ " + min + " đến " + max + ".");
         }
     }
 
@@ -99,17 +79,6 @@ public class ValidationUtil {
     public static void requireId(Long id) {
         if (id == null || id <= 0) {
             throw new IllegalArgumentException("ID không hợp lệ.");
-        }
-    }
-
-    public static void textRange(String text, String fieldName, int minLength, int maxLength) {
-        requireText(text, fieldName, maxLength);
-        if (text.length() < minLength) {
-            throw new IllegalArgumentException(fieldName + " phải có ít nhất " + minLength + " ký tự.");
-        }
-
-        if (text.length() > maxLength) {
-            throw new IllegalArgumentException(fieldName + " không được vượt quá " + maxLength + " ký tự.");
         }
     }
 

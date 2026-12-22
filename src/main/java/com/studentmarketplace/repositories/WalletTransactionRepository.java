@@ -8,7 +8,6 @@ import java.sql.SQLException;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Optional;
 
 import com.studentmarketplace.models.WalletTransaction;
 import com.studentmarketplace.utilities.JdbcUtil;
@@ -63,26 +62,6 @@ public class WalletTransactionRepository {
         }
     }
 
-    public Optional<WalletTransaction> findById(Long walletTransactionId) throws SQLException {
-        String sql = "SELECT * FROM wallet_transaction WHERE wallet_transaction_id = ?";
-        try (Connection connection = DatabaseConnection.getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql)) {
-            statement.setLong(1, walletTransactionId);
-            try (ResultSet resultSet = statement.executeQuery()) {
-                if (resultSet.next()) {
-                    return Optional.of(mapWalletTransaction(resultSet));
-                }
-            }
-        }
-        return Optional.empty();
-    }
-
-    public List<WalletTransaction> findBySellerId(Long sellerId) throws SQLException {
-        try (Connection connection = DatabaseConnection.getConnection()) {
-            return findBySellerId(connection, sellerId);
-        }
-    }
-
     public List<WalletTransaction> findBySellerId(Connection connection, Long sellerId) throws SQLException {
         String sql = "SELECT * FROM wallet_transaction WHERE seller_id = ? ORDER BY wallet_transaction_id DESC";
         List<WalletTransaction> walletTransactions = new ArrayList<>();
@@ -95,42 +74,6 @@ public class WalletTransactionRepository {
             }
         }
         return walletTransactions;
-    }
-
-    public List<WalletTransaction> findByOrderId(Long orderId) throws SQLException {
-        String sql = "SELECT * FROM wallet_transaction WHERE order_id = ?";
-        List<WalletTransaction> walletTransactions = new ArrayList<>();
-        try (Connection connection = DatabaseConnection.getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql)) {
-            statement.setLong(1, orderId);
-            try (ResultSet resultSet = statement.executeQuery()) {
-                while (resultSet.next()) {
-                    walletTransactions.add(mapWalletTransaction(resultSet));
-                }
-            }
-        }
-        return walletTransactions;
-    }
-
-    public List<WalletTransaction> findByWithdrawalId(Long withdrawalId) throws SQLException {
-        String sql = "SELECT * FROM wallet_transaction WHERE withdrawal_id = ?";
-        List<WalletTransaction> walletTransactions = new ArrayList<>();
-        try (Connection connection = DatabaseConnection.getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql)) {
-            statement.setLong(1, withdrawalId);
-            try (ResultSet resultSet = statement.executeQuery()) {
-                while (resultSet.next()) {
-                    walletTransactions.add(mapWalletTransaction(resultSet));
-                }
-            }
-        }
-        return walletTransactions;
-    }
-
-    public Long insert(WalletTransaction walletTransaction) throws SQLException {
-        try (Connection connection = DatabaseConnection.getConnection()) {
-            return insert(connection, walletTransaction);
-        }
     }
 
     public Long insert(Connection connection, WalletTransaction walletTransaction) throws SQLException {

@@ -60,9 +60,6 @@
 .wallet-entry h3 { margin: 0 0 0.5rem; font-size: 1rem; }
 .wallet-entry > button { margin: 0.375rem 0.375rem 0 0; }
 
-.messaging-layout > nav { min-width: 0; }
-.messaging-layout > .empty-state { grid-column: auto; align-self: stretch; display: grid; place-items: center; }
-.messaging-layout h2 { overflow-wrap: anywhere; }
 [data-conversation-list], [data-tickets] { margin-top: 0.75rem; }
 .order-message { max-width: min(100%, 36rem); justify-self: start; }
 .order-message.mine { justify-self: end; }
@@ -94,7 +91,6 @@
 .cart-item .badge { margin-block: 0.5rem; }
 .cart-item .listing-meta + .listing-meta { margin-top: 0.375rem; }
 @media (min-width: 49rem) {
-    .messaging-layout { grid-template-columns: minmax(13rem, 0.7fr) minmax(0, 1.3fr); }
     .cart-item-form { grid-template-columns: minmax(7rem, 0.45fr) minmax(12rem, 1fr) auto; align-items: end; }
 }
 

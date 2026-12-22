@@ -21,7 +21,7 @@ import com.studentmarketplace.utilities.ValidationUtil;
 
 @RestController
 public class LoginController {
-    public record LoginInput(String username, String password, Boolean linkGoogle) {}
+    public record LoginInput(String username, String password) {}
 
     public record LoginResult(String message, String nextPage) {}
 
@@ -34,28 +34,43 @@ public class LoginController {
         this.authService = authService;
     }
 
-    @GetMapping(path = {"/login", "/views/login/index.html"}, produces = MediaType.TEXT_HTML_VALUE)
+    @GetMapping("/register")
+    public ModelAndView register() {
+        return new ModelAndView("redirect:/login");
+    }
+
+    @GetMapping(path = {"/login", "/internal/login"}, produces = MediaType.TEXT_HTML_VALUE)
     public ModelAndView showPage(HttpServletRequest request, HttpServletResponse response) throws SQLException {
         response.setHeader(HttpHeaders.CACHE_CONTROL, CacheControl.noStore().getHeaderValue());
         String page = landingPage(request);
         var pending = google.pending(request);
-        boolean linking = pending != null && pending.needsPassword();
+        boolean internal = "/internal/login".equals(request.getAttribute(org.springframework.web.servlet.HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE));
+        boolean linking = !internal && pending != null && pending.needsPassword();
         return new ModelAndView("/login".equals(page) ? "auth/login" : "redirect:" + page)
-                .addObject("googleEnabled", authService.mode.googleEnabled())
-                .addObject("adminOnly", !authService.mode.localStudents())
+                .addObject("internal", internal)
                 .addObject("linkEmail", linking ? pending.email() : null);
     }
 
-    @PostMapping(path = "/api/auth/login", consumes = MediaType.APPLICATION_JSON_VALUE,
+    @PostMapping(path = "/api/auth/internal/login", consumes = MediaType.APPLICATION_JSON_VALUE,
             produces = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<LoginResult> login(@RequestBody LoginInput input, HttpServletRequest request)
             throws SQLException {
         String username = input.username() == null ? null : input.username().strip();
-        boolean linking = Boolean.TRUE.equals(input.linkGoogle());
-        if (!linking) ValidationUtil.requireText(username, "Tên người dùng", 100);
+        ValidationUtil.requireText(username, "Tên người dùng", 100);
         ValidationUtil.requireText(input.password(), "Mật khẩu", 128);
+        return loginResult(request, authService.login(request, username, input.password()), false);
+    }
 
-        var outcome = linking ? google.link(request, input.password()) : authService.login(request, username, input.password());
+    @PostMapping(path = "/api/auth/google/link", consumes = MediaType.APPLICATION_JSON_VALUE,
+            produces = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<LoginResult> link(@RequestBody LoginInput input, HttpServletRequest request)
+            throws SQLException {
+        ValidationUtil.requireText(input.password(), "Mật khẩu", 128);
+        return loginResult(request, google.link(request, input.password()), true);
+    }
+
+    private ResponseEntity<LoginResult> loginResult(HttpServletRequest request, AuthService.LoginOutcome outcome,
+                                                  boolean linking) throws SQLException {
         if (outcome.retryAfter() > 0) {
             return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
                     .header(HttpHeaders.RETRY_AFTER, Long.toString(outcome.retryAfter()))

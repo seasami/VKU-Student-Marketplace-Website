@@ -27,12 +27,6 @@ public class OrderStatusHistoryRepository {
         return historyList;
     }
 
-    public Long insert(OrderStatusHistory orderStatusHistory) throws SQLException {
-        try (Connection connection = DatabaseConnection.getConnection()) {
-            return insert(connection, orderStatusHistory);
-        }
-    }
-
     public Long insert(Connection connection, OrderStatusHistory orderStatusHistory) throws SQLException {
         String sql = "INSERT INTO order_status_history (order_id, changed_by, old_status, new_status, note) VALUES (?, ?, ?, ?, ?)";
         try (PreparedStatement statement = connection.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {

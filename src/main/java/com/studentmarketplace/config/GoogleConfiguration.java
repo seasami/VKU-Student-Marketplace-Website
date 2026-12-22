@@ -1,7 +1,6 @@
 package com.studentmarketplace.config;
 
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.oauth2.client.registration.ClientRegistration;
@@ -11,7 +10,6 @@ import org.springframework.security.oauth2.core.AuthorizationGrantType;
 import org.springframework.security.oauth2.core.ClientAuthenticationMethod;
 
 @Configuration
-@ConditionalOnExpression("!'${marketplace.auth-mode}'.equalsIgnoreCase('local')")
 public class GoogleConfiguration {
     @Bean
     ClientRegistrationRepository google(@Value("${GOOGLE_CLIENT_ID}") String id,

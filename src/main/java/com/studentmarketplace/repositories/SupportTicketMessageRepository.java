@@ -7,24 +7,10 @@ import java.sql.SQLException;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Optional;
 
 import com.studentmarketplace.models.SupportTicketMessage;
 
 public class SupportTicketMessageRepository {
-    public Optional<SupportTicketMessage> findById(Long messageId) throws SQLException {
-        String sql = "SELECT * FROM support_ticket_message WHERE message_id = ?";
-        try (Connection connection = DatabaseConnection.getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql)) {
-            statement.setLong(1, messageId);
-            try (ResultSet resultSet = statement.executeQuery()) {
-                if (resultSet.next()) {
-                    return Optional.of(mapSupportTicketMessage(resultSet));
-                }
-            }
-        }
-        return Optional.empty();
-    }
 
     public List<SupportTicketMessage> findByTicketId(Long ticketId) throws SQLException {
         String sql = "SELECT * FROM support_ticket_message WHERE ticket_id = ? ORDER BY sent_at ASC, message_id ASC";
@@ -32,21 +18,6 @@ public class SupportTicketMessageRepository {
         try (Connection connection = DatabaseConnection.getConnection();
              PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setLong(1, ticketId);
-            try (ResultSet resultSet = statement.executeQuery()) {
-                while (resultSet.next()) {
-                    messages.add(mapSupportTicketMessage(resultSet));
-                }
-            }
-        }
-        return messages;
-    }
-
-    public List<SupportTicketMessage> findBySenderId(Long senderId) throws SQLException {
-        String sql = "SELECT * FROM support_ticket_message WHERE sender_id = ?";
-        List<SupportTicketMessage> messages = new ArrayList<>();
-        try (Connection connection = DatabaseConnection.getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql)) {
-            statement.setLong(1, senderId);
             try (ResultSet resultSet = statement.executeQuery()) {
                 while (resultSet.next()) {
                     messages.add(mapSupportTicketMessage(resultSet));
@@ -74,16 +45,6 @@ public class SupportTicketMessageRepository {
                     throw new SQLException("Tạo tin nhắn support ticket  thất bại. Không nhận được ID.");
                 }
             }
-        }
-    }
-
-    public int markAsRead(Long messageId, Long readerId) throws SQLException {
-        String sql = "UPDATE support_ticket_message SET read_at = CURRENT_TIMESTAMP WHERE message_id = ? AND sender_id <> ? AND read_at IS NULL";
-        try (Connection connection = DatabaseConnection.getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql)) {
-            statement.setLong(1, messageId);
-            statement.setLong(2, readerId);
-            return statement.executeUpdate();
         }
     }
 

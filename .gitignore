@@ -2,7 +2,7 @@
 /target/
 /uploads/
 /.idea/
-/.env/
+/.env
 /.vscode/
 /.github/
 /docs/

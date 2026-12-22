@@ -16,7 +16,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.ModelAndView;
 
-import com.studentmarketplace.services.AdminService;
+import com.studentmarketplace.services.AdminProfileService;
 import com.studentmarketplace.services.AuthService;
 import com.studentmarketplace.utilities.DateUtil;
 import com.studentmarketplace.utilities.ValidationUtil;
@@ -26,20 +26,19 @@ public class AdminProfileController {
     public record ProfileInput(String fullName, String gender, String dob, String adminCode, String department,
                                String phone) {}
 
-    public record ProfileView(String userId, AdminService.MyProfile profile) {}
+    public record ProfileView(String userId, AdminProfileService.MyProfile profile) {}
 
     public record ProfileResult(String message, String nextPage) {}
 
-    private final AdminService adminService;
+    private final AdminProfileService adminProfileService;
     private final AuthService authService;
 
-    public AdminProfileController(AdminService adminService, AuthService authService) {
-        this.adminService = adminService;
+    public AdminProfileController(AdminProfileService adminProfileService, AuthService authService) {
+        this.adminProfileService = adminProfileService;
         this.authService = authService;
     }
 
-    @GetMapping(path = {"/admin-profile", "/views/admin-profile", "/views/admin-profile/",
-            "/views/admin-profile/index.html"}, produces = MediaType.TEXT_HTML_VALUE)
+    @GetMapping(path = "/admin-profile", produces = MediaType.TEXT_HTML_VALUE)
     public ModelAndView showPage(HttpServletRequest request, HttpServletResponse response) throws SQLException {
         boolean allowed = authService.isAdmin(request);
         response.setHeader(HttpHeaders.CACHE_CONTROL, CacheControl.noStore().getHeaderValue());
@@ -48,7 +47,7 @@ public class AdminProfileController {
 
     @GetMapping(path = "/api/admins/me", produces = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<ProfileView> getMyProfile(HttpServletRequest request) throws SQLException {
-        AdminService.MyProfile profile = adminService.getMyProfile(request, authService).orElse(null);
+        AdminProfileService.MyProfile profile = adminProfileService.getMyProfile(request, authService).orElse(null);
         Long userId = profile == null ? authService.getCurrentUserId(request) : profile.userId();
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())
                 .body(new ProfileView(userId.toString(), profile));
@@ -69,7 +68,7 @@ public class AdminProfileController {
         ValidationUtil.requirePhoneNumber(input.phone());
 
         boolean wasComplete = authService.hasCompletedProfile(request);
-        boolean updated = adminService.updateProfile(userId, input.fullName().strip(), input.gender(), dob,
+        boolean updated = adminProfileService.updateProfile(userId, input.fullName().strip(), input.gender(), dob,
                 input.adminCode().strip(), input.department().strip(), input.phone(), request, authService);
         String nextPage = updated && !wasComplete && authService.hasCompletedProfile(request) ? "/admin" : null;
         return new ProfileResult(updated ? "Đã lưu hồ sơ nhân sự." : "Hồ sơ nhân sự không có thay đổi.", nextPage);

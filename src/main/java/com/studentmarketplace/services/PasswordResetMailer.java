@@ -7,11 +7,11 @@ import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClientResponseException;
 
-public class RegistrationMailer {
+public class PasswordResetMailer {
     private final RestClient client;
     private final String service, template, publicKey, privateKey;
 
-    public RegistrationMailer(RestClient client, String service, String template, String publicKey, String privateKey) {
+    public PasswordResetMailer(RestClient client, String service, String template, String publicKey, String privateKey) {
         this.client = client;
         this.service = service;
         this.template = template;
@@ -37,7 +37,7 @@ public class RegistrationMailer {
                     .retrieve()
                     .toBodilessEntity();
         } catch (RestClientResponseException exception) {
-            System.getLogger(RegistrationMailer.class.getName()).log(System.Logger.Level.WARNING,
+            System.getLogger(PasswordResetMailer.class.getName()).log(System.Logger.Level.WARNING,
                     "Nhà cung cấp email trả mã HTTP {0}.", exception.getStatusCode().value());
             throw new DeliveryException("Chưa gửi được email xác nhận. Vui lòng thử lại.");
         } catch (RestClientException exception) {

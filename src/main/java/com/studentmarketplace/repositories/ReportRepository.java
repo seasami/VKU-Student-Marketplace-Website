@@ -68,96 +68,6 @@ public class ReportRepository {
         return Optional.empty();
     }
 
-    public List<Report> findByReporterId(Long reporterId) throws SQLException {
-        String sql = "SELECT * FROM report WHERE reporter_id = ?";
-        List<Report> reports = new ArrayList<>();
-        try (Connection connection = DatabaseConnection.getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql)) {
-            statement.setLong(1, reporterId);
-            try (ResultSet resultSet = statement.executeQuery()) {
-                while (resultSet.next()) {
-                    reports.add(mapReport(resultSet));
-                }
-            }
-        }
-        return reports;
-    }
-
-    public List<Report> findByStatus(String status) throws SQLException {
-        String sql = "SELECT * FROM report WHERE status = ?";
-        List<Report> reports = new ArrayList<>();
-        try (Connection connection = DatabaseConnection.getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql)) {
-            statement.setString(1, status);
-            try (ResultSet resultSet = statement.executeQuery()) {
-                while (resultSet.next()) {
-                    reports.add(mapReport(resultSet));
-                }
-            }
-        }
-        return reports;
-    }
-
-    public List<Report> findByTargetProduct(Long targetProductId) throws SQLException {
-        String sql = "SELECT * FROM report WHERE target_type = 'PRODUCT' AND target_product_id = ?";
-        List<Report> reports = new ArrayList<>();
-        try (Connection connection = DatabaseConnection.getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql)) {
-            statement.setLong(1, targetProductId);
-            try (ResultSet resultSet = statement.executeQuery()) {
-                while (resultSet.next()) {
-                    reports.add(mapReport(resultSet));
-                }
-            }
-        }
-        return reports;
-    }
-
-    public List<Report> findByTargetUser(Long targetUserId) throws SQLException {
-        String sql = "SELECT * FROM report WHERE target_type = 'USER' AND target_user_id = ?";
-        List<Report> reports = new ArrayList<>();
-        try (Connection connection = DatabaseConnection.getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql)) {
-            statement.setLong(1, targetUserId);
-            try (ResultSet resultSet = statement.executeQuery()) {
-                while (resultSet.next()) {
-                    reports.add(mapReport(resultSet));
-                }
-            }
-        }
-        return reports;
-    }
-
-    public List<Report> findByTargetMessage(Long targetMessageId) throws SQLException {
-        String sql = "SELECT * FROM report WHERE target_type = 'MESSAGE' AND target_message_id = ?";
-        List<Report> reports = new ArrayList<>();
-        try (Connection connection = DatabaseConnection.getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql)) {
-            statement.setLong(1, targetMessageId);
-            try (ResultSet resultSet = statement.executeQuery()) {
-                while (resultSet.next()) {
-                    reports.add(mapReport(resultSet));
-                }
-            }
-        }
-        return reports;
-    }
-
-    public List<Report> findByTargetReview(Long targetReviewId) throws SQLException {
-        String sql = "SELECT * FROM report WHERE target_type = 'REVIEW' AND target_review_id = ?";
-        List<Report> reports = new ArrayList<>();
-        try (Connection connection = DatabaseConnection.getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql)) {
-            statement.setLong(1, targetReviewId);
-            try (ResultSet resultSet = statement.executeQuery()) {
-                while (resultSet.next()) {
-                    reports.add(mapReport(resultSet));
-                }
-            }
-        }
-        return reports;
-    }
-
     public Long insert(Report report) throws SQLException {
         String sql = "INSERT INTO report (reporter_id, target_type, target_product_id, target_user_id, target_message_id, target_review_id, reason, details) VALUES (?, ?, ?, ?, ?, ?, ?, ?)";
         try (Connection connection = DatabaseConnection.getConnection();
@@ -181,15 +91,6 @@ public class ReportRepository {
                     throw new SQLException("Tạo báo cáo thất bại. Không nhận được ID.");
                 }
             }
-        }
-    }
-
-    public int updateStatus(Long reportId) throws SQLException {
-        String sql = "UPDATE report SET status = 'IN_PROGRESS' WHERE report_id = ? AND status = 'PENDING'";
-        try (Connection connection = DatabaseConnection.getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql)) {
-            statement.setLong(1, reportId);
-            return statement.executeUpdate();
         }
     }
 

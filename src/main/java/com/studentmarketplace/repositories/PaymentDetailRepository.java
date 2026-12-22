@@ -11,19 +11,6 @@ import com.studentmarketplace.models.PaymentDetail;
 import com.studentmarketplace.utilities.JdbcUtil;
 
 public class PaymentDetailRepository {
-    public Optional<PaymentDetail> findById(Long id) throws SQLException {
-        String sql = "SELECT * FROM payment_detail WHERE payment_id = ?";
-        try (Connection connection = DatabaseConnection.getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql)) {
-            statement.setLong(1, id);
-            try (ResultSet resultSet = statement.executeQuery()) {
-                if (resultSet.next()) {
-                    return Optional.of(mapPaymentDetail(resultSet));
-                }
-            }
-        }
-        return Optional.empty();
-    }
 
     public Optional<PaymentDetail> findByOrderId(Long orderId) throws SQLException {
         try (Connection connection = DatabaseConnection.getConnection()) {
@@ -42,26 +29,6 @@ public class PaymentDetailRepository {
             }
         }
         return Optional.empty();
-    }
-
-    public Optional<PaymentDetail> findByPaymentCodeId(Long paymentCodeId) throws SQLException {
-        String sql = "SELECT * FROM payment_detail WHERE payment_code_id = ?";
-        try (Connection connection = DatabaseConnection.getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql)) {
-            statement.setLong(1, paymentCodeId);
-            try (ResultSet resultSet = statement.executeQuery()) {
-                if (resultSet.next()) {
-                    return Optional.of(mapPaymentDetail(resultSet));
-                }
-            }
-        }
-        return Optional.empty();
-    }
-
-    public Long insert(PaymentDetail paymentDetail) throws SQLException {
-        try (Connection connection = DatabaseConnection.getConnection()) {
-            return insert(connection, paymentDetail);
-        }
     }
 
     public Long insert(Connection connection, PaymentDetail paymentDetail) throws SQLException {
@@ -86,16 +53,6 @@ public class PaymentDetailRepository {
                     throw new SQLException("Tạo chi tiết thanh toán thất bại. Không nhận được ID.");
                 }
             }
-        }
-    }
-
-    public int updateStatus(Long paymentDetailId, String newStatus) throws SQLException {
-        String sql = "UPDATE payment_detail SET status = ? WHERE payment_id = ?";
-        try (Connection connection = DatabaseConnection.getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql)) {
-            statement.setString(1, newStatus);
-            statement.setLong(2, paymentDetailId);
-            return statement.executeUpdate();
         }
     }
 

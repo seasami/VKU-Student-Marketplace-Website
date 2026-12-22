@@ -1,0 +1,10 @@
+.env*
+.git/
+target/
+uploads/
+database/
+scripts/
+src/test/
+.vscode/
+.idea/
+*.log

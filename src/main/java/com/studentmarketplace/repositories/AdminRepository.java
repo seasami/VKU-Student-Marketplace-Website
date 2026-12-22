@@ -11,38 +11,12 @@ import java.util.Optional;
 import com.studentmarketplace.models.Admin;
 
 public class AdminRepository {
-    public List<Admin> all() throws SQLException {
-        String sql = "SELECT * FROM user INNER JOIN admin ON user.user_id = admin.user_id";
-        List<Admin> admins = new ArrayList<>();
-        try (Connection connection = DatabaseConnection.getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql);
-             ResultSet resultSet = statement.executeQuery()) {
-            while (resultSet.next()) {
-                admins.add(mapAdmin(resultSet));
-            }
-        }
-        return admins;
-    }
 
     public Optional<Admin> findById(Long id) throws SQLException {
         String sql = "SELECT * FROM user INNER JOIN admin ON user.user_id = admin.user_id WHERE user.user_id = ?";
         try (Connection connection = DatabaseConnection.getConnection();
              PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setLong(1, id);
-            try (ResultSet resultSet = statement.executeQuery()) {
-                if (resultSet.next()) {
-                    return Optional.of(mapAdmin(resultSet));
-                }
-            }
-        }
-        return Optional.empty();
-    }
-
-    public Optional<Admin> findByUsername(String username) throws SQLException {
-        String sql = "SELECT * FROM user INNER JOIN admin ON user.user_id = admin.user_id WHERE user.username = ?";
-        try (Connection connection = DatabaseConnection.getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql)) {
-            statement.setString(1, username);
             try (ResultSet resultSet = statement.executeQuery()) {
                 if (resultSet.next()) {
                     return Optional.of(mapAdmin(resultSet));
@@ -137,19 +111,6 @@ public class AdminRepository {
             statement.setString(5, admin.getDepartment());
             statement.setString(6, admin.getPhone());
             statement.setLong(7, admin.getUserId());
-            return statement.executeUpdate();
-        }
-    }
-
-    public int delete(Long userId) throws SQLException {
-        String sql = """
-                DELETE a FROM admin AS a
-                INNER JOIN user AS u ON u.user_id = a.user_id
-                WHERE a.user_id = ? AND u.status = 'DISABLED'
-                """;
-        try (Connection connection = DatabaseConnection.getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql)) {
-            statement.setLong(1, userId);
             return statement.executeUpdate();
         }
     }

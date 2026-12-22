@@ -16,13 +16,12 @@ import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.web.client.RestClient;
 
 import com.studentmarketplace.repositories.DatabaseConnection;
-import com.studentmarketplace.services.AdminService;
-import com.studentmarketplace.services.AuthMode;
+import com.studentmarketplace.services.AdminProfileService;
 import com.studentmarketplace.services.AuthService;
 import com.studentmarketplace.services.LoginAttemptService;
-import com.studentmarketplace.services.RegistrationMailer;
-import com.studentmarketplace.services.RegistrationVerification;
-import com.studentmarketplace.services.StudentService;
+import com.studentmarketplace.services.PasswordResetMailer;
+import com.studentmarketplace.services.PasswordResetVerification;
+import com.studentmarketplace.services.StudentProfileService;
 
 @EnableScheduling
 @SpringBootApplication(excludeName = "org.springframework.boot.security.autoconfigure.UserDetailsServiceAutoConfiguration")
@@ -47,43 +46,36 @@ public class MarketplaceApplication {
     }
 
     @Bean
-    AuthMode authMode(@Value("${marketplace.auth-mode}") AuthMode mode) {
-        return mode;
+    AuthService authService(LoginAttemptService attempts, PasswordResetVerification verification) {
+        return new AuthService(verification, attempts);
     }
 
     @Bean
-    AuthService authService(Environment environment, LoginAttemptService attempts, AuthMode mode,
-                            RegistrationVerification registrationVerification,
-                            @Value("${marketplace.verify-email:true}") boolean verificationEnabled) {
-        return new AuthService(registrationVerification, environment.matchesProfiles("prod") || verificationEnabled, attempts, mode);
+    PasswordResetVerification passwordResetVerification(PasswordResetMailer mailer) {
+        return new PasswordResetVerification(mailer, Clock.systemUTC(), Thread::startVirtualThread);
     }
 
     @Bean
-    RegistrationVerification registrationVerification(RegistrationMailer mailer) {
-        return new RegistrationVerification(mailer, Clock.systemUTC(), Thread::startVirtualThread);
-    }
-
-    @Bean
-    RegistrationMailer registrationMailer(@Value("${EMAILJS_SERVICE_ID:}") String service,
+    PasswordResetMailer passwordResetMailer(@Value("${EMAILJS_SERVICE_ID:}") String service,
             @Value("${EMAILJS_TEMPLATE_ID:}") String template,
             @Value("${EMAILJS_PUBLIC_KEY:}") String publicKey,
             @Value("${EMAILJS_PRIVATE_KEY:}") String privateKey) {
         var client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
         var factory = new JdkClientHttpRequestFactory(client);
         factory.setReadTimeout(Duration.ofSeconds(10));
-        return new RegistrationMailer(RestClient.builder()
+        return new PasswordResetMailer(RestClient.builder()
                 .baseUrl("https://api.emailjs.com")
                 .requestFactory(factory)
                 .build(), service, template, publicKey, privateKey);
     }
 
     @Bean
-    StudentService studentService() {
-        return new StudentService();
+    StudentProfileService studentProfileService() {
+        return new StudentProfileService();
     }
 
     @Bean
-    AdminService adminService() {
-        return new AdminService();
+    AdminProfileService adminProfileService() {
+        return new AdminProfileService();
     }
 }

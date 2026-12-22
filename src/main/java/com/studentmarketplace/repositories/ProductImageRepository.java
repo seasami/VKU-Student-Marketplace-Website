@@ -11,32 +11,6 @@ import java.util.Optional;
 import com.studentmarketplace.models.ProductImage;
 
 public class ProductImageRepository {
-    public List<ProductImage> all() throws SQLException {
-        String sql = "SELECT * FROM product_image";
-        List<ProductImage> productImages = new ArrayList<>();
-        try (Connection connection = DatabaseConnection.getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql);
-             ResultSet resultSet = statement.executeQuery()) {
-            while (resultSet.next()) {
-                productImages.add(mapProductImage(resultSet));
-            }
-        }
-        return productImages;
-    }
-
-    public Optional<ProductImage> findById(Long id) throws SQLException {
-        String sql = "SELECT * FROM product_image WHERE image_id = ?";
-        try (Connection connection = DatabaseConnection.getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql)) {
-            statement.setLong(1, id);
-            try (ResultSet resultSet = statement.executeQuery()) {
-                if (resultSet.next()) {
-                    return Optional.of(mapProductImage(resultSet));
-                }
-            }
-        }
-        return Optional.empty();
-    }
     
     public List<ProductImage> findByProductId(Long productId) throws SQLException {
         try (Connection connection = DatabaseConnection.getConnection()) {
@@ -55,12 +29,6 @@ public class ProductImageRepository {
                 }
             }
             return productImages;
-        }
-    }
-
-    public Long insert(ProductImage productImage) throws SQLException {
-        try (Connection connection = DatabaseConnection.getConnection()) {
-            return insert(connection, productImage);
         }
     }
 
@@ -93,27 +61,6 @@ public class ProductImageRepository {
                     throw new SQLException("Tạo hình ảnh sản phẩm thất bại. Không nhận được ID.");
                 }
             }
-        }
-    }
-
-    public int update(ProductImage productImage) throws SQLException {
-        String sql = "UPDATE product_image SET storage_path = ?, alt_text = ?, sort_order = ? WHERE image_id = ?";
-        try (Connection connection = DatabaseConnection.getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql)) {
-            statement.setString(1, productImage.getStoragePath());
-            statement.setString(2, productImage.getAltText());
-            statement.setInt(3, productImage.getSortOrder());
-            statement.setLong(4, productImage.getImageId());
-            return statement.executeUpdate();
-        }
-    }
-
-    public int delete(Long imageId) throws SQLException {
-        String sql = "DELETE FROM product_image WHERE image_id = ?";
-        try (Connection connection = DatabaseConnection.getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql)) {
-            statement.setLong(1, imageId);
-            return statement.executeUpdate();
         }
     }
 

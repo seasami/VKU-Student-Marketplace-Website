@@ -10,14 +10,14 @@ import com.studentmarketplace.utilities.DateUtil;
 import com.studentmarketplace.utilities.ValidationUtil;
 
 @Service
-public class ModeratorService {
+public class ModeratorProfileService {
     public record ProfileInput(String fullName, String gender, String dob, String moderatorCode,
                                String department, String phone) {}
 
     private final ModeratorRepository repository = new ModeratorRepository();
     private final AuthService auth;
 
-    public ModeratorService(AuthService auth) {
+    public ModeratorProfileService(AuthService auth) {
         this.auth = auth;
     }
 
