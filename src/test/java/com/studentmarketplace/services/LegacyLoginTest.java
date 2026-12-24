@@ -18,7 +18,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.mock.web.MockHttpServletRequest;
 
 @SpringBootTest(properties = {"GOOGLE_CLIENT_ID=test", "GOOGLE_CLIENT_SECRET=test"})
-@EnabledIfEnvironmentVariable(named="DB_URL", matches="jdbc:mysql://127[.]0[.]0[.]1:3306/market_test_[a-f0-9]{32}")
+@EnabledIfEnvironmentVariable(named="DB_URL", matches="jdbc:postgresql://127[.]0[.]0[.]1:[0-9]+/market_test_[a-f0-9]{32}")
 class LegacyLoginTest {
     @Autowired AuthService auth;
 
@@ -70,7 +70,10 @@ class LegacyLoginTest {
         google.startReset(request, "recover");
         request.setParameter("state", "recover");
         assertEquals("/forgot-password?google", google.begin(request, token(email)));
-        mvc.perform(get("/forgot-password").param("google", "").session(session)).andExpect(status().isOk());
+        mvc.perform(get("/forgot-password").param("google", "").session(session)).andExpect(status().isOk())
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("id=\"newPassword\"")))
+                .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("name=\"code\""))))
+                .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("id=\"send-code\""))));
         auth.resetPassword(request, null, null, "NewTesting123!");
         assertFalse(auth.googleVerified(request));
         assertEquals(id, auth.getCurrentUserId(request));
@@ -79,7 +82,11 @@ class LegacyLoginTest {
 
     @Test void staffOnlyRecovery() throws Exception {
         var mvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
-        mvc.perform(get("/forgot-password")).andExpect(status().isOk());
+        mvc.perform(get("/forgot-password")).andExpect(status().isOk())
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("auth-panel recovery-panel")))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("data-csrf=")))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("id=\"send-code\"")))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("name=\"code\"")));
         mvc.perform(post("/api/account/password/reset-code")).andExpect(status().isForbidden());
         class Mail extends PasswordResetMailer {
             String sent;

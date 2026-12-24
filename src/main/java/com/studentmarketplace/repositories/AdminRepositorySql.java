@@ -25,7 +25,7 @@ public final class AdminRepositorySql {
                     Map<String, Object> row = new LinkedHashMap<>();
                     for (int i = 1; i <= columns.getColumnCount(); i++) {
                         Object value = rs.getObject(i);
-                        row.put(columns.getColumnLabel(i), value instanceof Number ? value : rs.getString(i));
+                        row.put(columns.getColumnLabel(i), value instanceof Number || value instanceof Boolean ? value : rs.getString(i));
                     }
                     result.add(row);
                 }
@@ -44,7 +44,7 @@ public final class AdminRepositorySql {
     public static void audit(Connection c, Long actor, String action, Long id, String detail) throws SQLException {
         update(c, """
                 INSERT INTO admin_audit(actor_id,actor_name,action_name,target_id,detail)
-                VALUES (?,COALESCE((SELECT username FROM user WHERE user_id=?),'Hệ thống'),?,?,?)
+                VALUES (?,COALESCE((SELECT username FROM app_user WHERE user_id=?),'Hệ thống'),?,?,?)
                 """, actor, actor, action, id, detail);
     }
 }

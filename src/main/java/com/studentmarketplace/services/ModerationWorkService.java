@@ -29,12 +29,12 @@ public class ModerationWorkService {
                 boolean claim = "CLAIM".equals(action);
                 if (!claim && !admin) throw new SecurityException("Chỉ Admin được phân công.");
                 Long owner = claim ? Long.valueOf(actor) : input.assignee();
-                var staff = rows(c,"SELECT username FROM user WHERE user_id=? AND role IN ('ADMIN','MODERATOR') AND status='ACTIVE' FOR UPDATE",owner);
+                var staff = rows(c,"SELECT username FROM app_user WHERE user_id=? AND role IN ('ADMIN','MODERATOR') AND status='ACTIVE' FOR UPDATE",owner);
                 if (staff.isEmpty()) throw new IllegalArgumentException("Nhân sự không hợp lệ.");
                 if ("REPORT".equals(kind) && !rows(c, """
-                        SELECT r.report_id FROM report r JOIN user u ON u.user_id=r.target_user_id
+                        SELECT r.report_id FROM report r JOIN app_user u ON u.user_id=r.target_user_id
                         WHERE r.report_id=? AND u.role<>'STUDENT'
-                        """,id).isEmpty() && rows(c,"SELECT user_id FROM user WHERE user_id=? AND role='ADMIN'",owner).isEmpty())
+                        """,id).isEmpty() && rows(c,"SELECT user_id FROM app_user WHERE user_id=? AND role='ADMIN'",owner).isEmpty())
                     throw new SecurityException("Chỉ Admin được xử lý báo cáo về nhân sự.");
                 int count = switch (kind) {
                     case "REPORT" -> update(c, """
@@ -57,7 +57,7 @@ public class ModerationWorkService {
             } else if ("REPORT".equals(kind)) {
                 ValidationUtil.oneOf(action,"Kết quả","DISMISSED","RESOLVED","ESCALATED");
                 changed(update(c, """
-                        UPDATE report SET status=?,resolution_note=?,handled_at=IF(?='ESCALATED',NULL,NOW())
+                        UPDATE report SET status=?,resolution_note=?,handled_at=CASE WHEN ?='ESCALATED' THEN NULL ELSE NOW() END
                         WHERE report_id=? AND status='IN_PROGRESS' AND handled_by=?
                         """,action,note,action,id,actor));
                 audit(c,actor,"REPORT_"+action,id,note);
@@ -71,7 +71,7 @@ public class ModerationWorkService {
                     audit(c,actor,"DISPUTE_REQUEST",id,note);
                     update(c, """
                             INSERT INTO moderation_notice(user_id,audit_id,title,reason)
-                            SELECT opened_by,LAST_INSERT_ID(),CONCAT('Bổ sung bằng chứng đơn #',order_id),?
+                            SELECT opened_by,currval(pg_get_serial_sequence('admin_audit','audit_id')),CONCAT('Bổ sung bằng chứng đơn #',order_id),?
                             FROM order_dispute WHERE dispute_id=?
                             """,note,id);
                 } else {
@@ -93,7 +93,7 @@ public class ModerationWorkService {
 
     private void sanction(Connection c,long actor,String kind,long id,String action,String note,Integer days) throws SQLException {
         String select = switch (kind) {
-            case "ACCOUNT" -> "SELECT user_id student FROM user WHERE user_id=? AND role='STUDENT' FOR UPDATE";
+            case "ACCOUNT" -> "SELECT user_id student FROM app_user WHERE user_id=? AND role='STUDENT' FOR UPDATE";
             case "PRODUCT" -> "SELECT seller_id student FROM product WHERE product_id=? AND status='ACTIVE' FOR UPDATE";
             case "REVIEW" -> "SELECT reviewer_id student FROM review WHERE review_id=? AND hidden=FALSE FOR UPDATE";
             default -> throw new IllegalArgumentException("Đối tượng không hợp lệ.");
@@ -101,14 +101,14 @@ public class ModerationWorkService {
         var result = rows(c,select,id);
         if (result.isEmpty()) throw new SecurityException("Chỉ được xử lý nội dung hợp lệ của sinh viên.");
         long student = Long.parseLong(result.getFirst().get("student").toString());
-        if (rows(c,"SELECT user_id FROM user WHERE user_id=? AND role='STUDENT' FOR UPDATE",student).isEmpty())
+        if (rows(c,"SELECT user_id FROM app_user WHERE user_id=? AND role='STUDENT' FOR UPDATE",student).isEmpty())
             throw new SecurityException("Không thể xử lý tài khoản nhân sự.");
         String title = switch (kind + ":" + action) {
             case "ACCOUNT:REMIND" -> "Nhắc nhở";
             case "ACCOUNT:WARN" -> "Cảnh cáo";
             case "ACCOUNT:LOCK" -> {
                 if (days == null || !List.of(1,3,7).contains(days)) throw new IllegalArgumentException("Chỉ được khóa 1, 3 hoặc 7 ngày.");
-                changed(update(c,"UPDATE user SET status='LOCKED',locked_until=NOW()+INTERVAL ? DAY WHERE user_id=? AND status='ACTIVE'",days,id));
+                changed(update(c,"UPDATE app_user SET status='LOCKED',locked_until=NOW()+(? * INTERVAL '1 DAY') WHERE user_id=? AND status='ACTIVE'",days,id));
                 yield "Tài khoản bị khóa " + days + " ngày";
             }
             case "PRODUCT:HIDE_PRODUCT" -> {
@@ -124,9 +124,9 @@ public class ModerationWorkService {
         audit(c,actor,"MOD_"+action,id,note);
         update(c, """
                 INSERT INTO moderation_penalty(audit_id,student_id,action_type,target_id,expires_at)
-                SELECT LAST_INSERT_ID(),user_id,?,?,IF(?='LOCK',locked_until,NULL) FROM user WHERE user_id=?
+                SELECT currval(pg_get_serial_sequence('admin_audit','audit_id')),user_id,?,?,CASE WHEN ?='LOCK' THEN locked_until ELSE NULL END FROM app_user WHERE user_id=?
                 """,action,id,action,student);
-        update(c,"INSERT INTO moderation_notice(user_id,audit_id,title,reason) VALUES (?,LAST_INSERT_ID(),?,?)",student,title,note);
+        update(c,"INSERT INTO moderation_notice(user_id,audit_id,title,reason) VALUES (?,currval(pg_get_serial_sequence('admin_audit','audit_id')),?,?)",student,title,note);
     }
 
     private void revoke(Connection c,long actor,long id,String note) throws SQLException {
@@ -137,7 +137,7 @@ public class ModerationWorkService {
         String action = p.get("action_type").toString();
         if (rows(c,"SELECT audit_id FROM moderation_penalty WHERE action_type=? AND target_id=? AND audit_id>?",action,target,id).isEmpty()) {
             switch (action) {
-                case "LOCK" -> update(c,"UPDATE user SET status='ACTIVE',locked_until=NULL WHERE user_id=? AND role='STUDENT' AND status='LOCKED' AND locked_until=?",target,p.get("expires_at"));
+                case "LOCK" -> update(c,"UPDATE app_user SET status='ACTIVE',locked_until=NULL WHERE user_id=? AND role='STUDENT' AND status='LOCKED' AND locked_until=CAST(? AS timestamp)",target,p.get("expires_at"));
                 case "HIDE_PRODUCT" -> {
                     if (!rows(c,"SELECT product_id FROM product WHERE product_id=? AND moderation_hold=TRUE FOR UPDATE",target).isEmpty())
                         changed(products.moderate(c,target,"ACTIVE"));
@@ -147,7 +147,7 @@ public class ModerationWorkService {
         }
         update(c,"UPDATE moderation_penalty SET revoked_at=NOW(),revoked_by=?,revoke_reason=? WHERE audit_id=?",actor,note,id);
         audit(c,actor,"MOD_REVOKE",id,note);
-        update(c,"INSERT INTO moderation_notice(user_id,audit_id,title,reason) VALUES (?,LAST_INSERT_ID(),?,?)",
+        update(c,"INSERT INTO moderation_notice(user_id,audit_id,title,reason) VALUES (?,currval(pg_get_serial_sequence('admin_audit','audit_id')),?,?)",
                 p.get("student_id"),"Đã thu hồi quyết định #"+id,note);
     }
 }

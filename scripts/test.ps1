@@ -1,33 +1,52 @@
-param([string]$Mysql = "mysql")
-$ErrorActionPreference = "Stop"
+param([switch]$Java25Docker)
+$ErrorActionPreference = 'Stop'
 Push-Location "$PSScriptRoot/.."
-$OutputEncoding = [Text.UTF8Encoding]::new($false)
-$db = "market_test_" + [Guid]::NewGuid().ToString("N")
-function Invoke-TestSql([string]$sql) {
-    $sql | & $Mysql --default-character-set=utf8mb4 --host=127.0.0.1 --port=3306 --user=$env:DB_USER
-    if ($LASTEXITCODE) { throw "MySQL failed" }
+$id = [guid]::NewGuid().ToString('N')
+$db = "market_test_$id"
+$name = "market-pg-$id"
+$original = @{}
+foreach ($key in 'DB_URL','DB_USER','DB_PASSWORD','POSTGRES_PASSWORD') {
+    $original[$key] = [Environment]::GetEnvironmentVariable($key)
 }
-$oldPassword = $env:MYSQL_PWD
-$original = $env:DB_URL
-$env:DB_URL = "jdbc:mysql://127.0.0.1:3306/$db"
-$env:MYSQL_PWD = $env:DB_PASSWORD
+$OutputEncoding = [Text.UTF8Encoding]::new($false)
+$started = $false
 try {
-    if (!$env:DB_USER) { throw "Set DB_USER" }
-    Invoke-TestSql "CREATE DATABASE $db CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;"
-    try {
-        $schema = (Get-Content database/schema.sql -Raw -Encoding utf8).Replace('marketplace', $db)
-        Invoke-TestSql $schema
-        $seed = (Get-Content database/seeds.sql -Raw -Encoding utf8).Replace('USE marketplace;', "USE $db;")
-        Invoke-TestSql $seed
-        Invoke-TestSql "USE $db; INSERT INTO market_order(product_id,buyer_id,seller_id,status,payment_method,quantity,unit_price,item_amount,accepted_at,payment_due_at)
-                SELECT product_id,buyer_id,seller_id,'PENDING_PAYMENT','COD',1,1,1,NOW()-INTERVAL 1 HOUR,NOW()-INTERVAL 30 MINUTE FROM market_order LIMIT 1;"
-        mvn -q test "-Dspring.profiles.active=dev"
-        if ($LASTEXITCODE) { throw "Tests failed" }
-    } finally {
-        Invoke-TestSql "DROP DATABASE $db;"
+    $env:POSTGRES_PASSWORD = [guid]::NewGuid().ToString('N')
+    docker run --rm -d --name $name -p 127.0.0.1::5432 -e POSTGRES_PASSWORD -e POSTGRES_DB=$db postgres:17
+    if ($LASTEXITCODE) { throw 'PostgreSQL container failed' }
+    $started = $true
+    foreach ($i in 1..90) {
+        docker exec $name pg_isready -q -h 127.0.0.1 -U postgres -d $db
+        if (!$LASTEXITCODE) { break }
+        Start-Sleep 1
     }
+    if ($LASTEXITCODE) { throw 'PostgreSQL unavailable' }
+    $fixture = @"
+INSERT INTO market_order(product_id,buyer_id,seller_id,status,payment_method,quantity,unit_price,item_amount,accepted_at,payment_due_at)
+SELECT product_id,buyer_id,seller_id,'PENDING_PAYMENT','COD',1,1,1,NOW()-INTERVAL '1 hour',NOW()-INTERVAL '30 minutes'
+FROM market_order LIMIT 1;
+"@
+    $schema = Get-Content database/postgresql/schema.sql -Raw -Encoding utf8
+    $seed = Get-Content database/postgresql/seeds.sql -Raw -Encoding utf8
+    "$schema`n$seed`n$fixture" | docker exec -i $name psql -U postgres -d $db -X -q -1 -v ON_ERROR_STOP=1
+    if ($LASTEXITCODE) { throw 'PostgreSQL fixtures failed' }
+    $env:DB_USER = 'postgres'
+    $env:DB_PASSWORD = $env:POSTGRES_PASSWORD
+    if ($Java25Docker) {
+        $env:DB_URL = "jdbc:postgresql://127.0.0.1:5432/$db"
+        docker run --rm --network "container:$name" -e DB_URL -e DB_USER -e DB_PASSWORD `
+            -v "${PWD}/src:/work/src:ro" -v "${PWD}/pom.xml:/work/pom.xml:ro" -w /work `
+            maven:3.9-eclipse-temurin-25 mvn -B -ntp test "-Dspring.profiles.active=dev"
+    } else {
+        $port = (docker port $name 5432/tcp).Split(':')[-1]
+        $env:DB_URL = "jdbc:postgresql://127.0.0.1:$port/$db"
+        mvn -B -ntp test "-Dspring.profiles.active=dev"
+    }
+    if ($LASTEXITCODE) { throw 'Tests failed' }
 } finally {
-    $env:DB_URL = $original
-    $env:MYSQL_PWD = $oldPassword
+    foreach ($key in $original.Keys) {
+        [Environment]::SetEnvironmentVariable($key, $original[$key])
+    }
+    if ($started) { docker stop $name }
     Pop-Location
 }

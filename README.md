@@ -19,19 +19,20 @@ Sàn giao dịch dành cho sinh viên VKU. Sinh viên đăng tin, tìm sản ph�
 
 ## Cài đặt tại máy cá nhân
 
-Cần JDK 25, Maven và MySQL 8.0. Dùng PowerShell 7 nếu chạy bộ kiểm thử tích hợp.
+Cần JDK 25, Maven và PostgreSQL 17. Dùng PowerShell 7 nếu chạy bộ kiểm thử tích hợp.
 
-### 1. Khởi tạo MySQL
+### 1. Khởi tạo PostgreSQL
 
-Với database **mới**, mở MySQL Client từ thư mục gốc dự án và chạy lệnh sau.
+Dùng database PostgreSQL trống. Các tệp MySQL cũ ở thư mục `database/` được giữ để tham khảo. Không chạy chúng trên PostgreSQL. Ứng dụng không tự chuyển dữ liệu MySQL.
 
-```sql
-SOURCE database/schema.sql;
+```powershell
+createdb -U postgres marketplace
+psql -U postgres -d marketplace -X -1 -v ON_ERROR_STOP=1 -f database/postgresql/schema.sql
+# Chỉ chạy dòng sau ở local vì mật khẩu mẫu được công khai
+psql -U postgres -d marketplace -X -1 -v ON_ERROR_STOP=1 -f database/postgresql/seeds.sql
 ```
 
-Nếu đã có database `marketplace` cập nhật, bỏ qua bước tạo bảng. Không chạy lại schema trên dữ liệu hiện có.
-
-Ở môi trường phát triển, chạy `SOURCE database/seeds.sql;` sau khi tạo bảng để nạp cả dữ liệu cơ bản và mở rộng. Tệp này bao gồm tài khoản mẫu, sản phẩm, đơn hàng, đánh giá, tranh chấp và yêu cầu hỗ trợ. Nếu gặp lỗi, dừng và ngắt kết nối để hủy giao dịch đang mở.
+Khi dùng database demo riêng, có thể tạo `admin_demo` bằng `psql -X -d marketplace -f database/postgresql/demo-admin.sql` sau khi đặt biến môi trường `DEMO_ADMIN_BCRYPT` thành hash bcrypt $2a$ cost 10–14 của mật khẩu riêng. Script không thay mật khẩu hay nâng quyền tài khoản có sẵn. Đăng nhập ở `/internal/login`. Không nạp dữ liệu mẫu local lên dịch vụ công khai.
 
 | Tài khoản thử | Vai trò | Mật khẩu công khai |
 | --- | --- | --- |
@@ -40,6 +41,24 @@ Nếu đã có database `marketplace` cập nhật, bỏ qua bước tạo bản
 | `quan_tri_mau` | Admin | `ChoSinhVien2026!` |
 
 Không nạp dữ liệu mẫu trên hệ thống thật.
+
+### Kết nối Aiven từ máy cá nhân
+
+Dùng PowerShell 7, Docker Desktop và Maven. Tải CA certificate của dịch vụ từ Aiven Console, lưu bên ngoài repo. Thay tên máy chủ bằng giá trị Host, không dán Service URI chứa mật khẩu.
+
+```powershell
+$server = Read-Host 'Aiven Host'
+$ca = "$HOME/Downloads/ca.pem"
+./scripts/aiven.ps1 Init -Server $server -CaFile $ca
+./scripts/aiven.ps1 Check -Server $server -CaFile $ca
+./scripts/aiven.ps1 Run -Server $server -CaFile $ca
+```
+
+Script dùng `defaultdb`, cổng mặc định 20421 (đổi bằng `-Port`) và xác minh chứng chỉ cùng tên máy chủ bằng `verify-full`. Chạy `Init` đúng một lần trên dịch vụ mới. Nhập mật khẩu `avnadmin` khi psql yêu cầu, sau đó nhập hai lần mật khẩu mới cho `market_app`. Schema `marketplace` và role được tạo trong một giao dịch. Nếu đã khởi tạo thành công nhưng bước đặt mật khẩu bị ngắt, dùng `Password` thay cho `Init` trên chính dịch vụ đó.
+
+`Check` và `Run` dùng mật khẩu `market_app`. Script đặt `DB_URL`, `DB_USER`, `DB_PASSWORD` và `DB_POOL_SIZE=2` trong phiên chạy rồi khôi phục khi thoát. Ứng dụng chạy ở `127.0.0.1:8080`, profile dev. Các job định kỳ có thể ghi vào database đang kết nối. Chỉ dùng database demo. Không đưa password, khóa API hay Service URI vào Git hoặc Dockerfile.
+
+Khi tạo admin demo bằng tài khoản quản trị trên Aiven, đặt `SET search_path = marketplace;` trong cùng phiên psql trước khi chạy `demo-admin.sql`. Không nạp `seeds.sql` lên Aiven.
 
 ### 2. Cấu hình Google và môi trường
 
@@ -58,7 +77,8 @@ Thay hai giá trị mẫu bằng thông tin OAuth thực tế. Có thể thêm b
 | --- | --- |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Bắt buộc khi khởi động ứng dụng, kể cả ở dev |
 | `SPRING_PROFILES_ACTIVE` | Mặc định `dev`. Dùng `prod` khi triển khai |
-| `DB_URL`, `DB_USER`, `DB_PASSWORD` | Dev mặc định dùng MySQL localhost cổng 3306, database `marketplace`, tài khoản root và mật khẩu trống. Prod yêu cầu đủ ba biến và từ chối root |
+| `DB_URL`, `DB_USER`, `DB_PASSWORD` | Dev mặc định dùng PostgreSQL localhost cổng 5432, database `marketplace`, tài khoản `postgres`. Đặt mật khẩu qua môi trường. Prod yêu cầu đủ ba biến và từ chối `postgres`, `avnadmin` |
+| `DB_POOL_SIZE` | Tối đa 4 kết nối mỗi instance theo mặc định. Chừa kết nối cho quản trị và các instance khác |
 | `EMAILJS_SERVICE_ID`, `EMAILJS_TEMPLATE_ID`, `EMAILJS_PUBLIC_KEY`, `EMAILJS_PRIVATE_KEY` | Gửi mã đặt lại mật khẩu nội bộ. Bắt buộc ở prod. Template nhận `{{to_email}}`, `{{purpose}}`, `{{code}}`, `{{minutes}}` |
 | `MARKETPLACE_PAYMENT_KEY` | Khóa thanh toán cố định và dùng chung giữa các máy chủ. Bắt buộc ở prod. Nếu bỏ trống ở dev, mã cũ mất hiệu lực khi khởi động lại |
 
@@ -86,10 +106,10 @@ java -jar target/student-marketplace-0.1.0-SNAPSHOT.jar
 | `src/main/java/com/studentmarketplace/controllers` | Trang MVC và API |
 | `src/main/java/com/studentmarketplace/services` | Quy tắc nghiệp vụ, xác thực và phân quyền |
 | `src/main/java/com/studentmarketplace/models` | Đối tượng dữ liệu |
-| `src/main/java/com/studentmarketplace/repositories` | Truy vấn MySQL |
+| `src/main/java/com/studentmarketplace/repositories` | Truy vấn PostgreSQL |
 | `src/main/resources/templates`, `static` | Giao diện Thymeleaf, CSS, JavaScript và ảnh |
 | `database` | Cấu trúc bảng và dữ liệu mẫu |
-| `scripts/test.ps1` | Chạy kiểm thử trên database MySQL tạm |
+| `scripts/test.ps1` | Chạy kiểm thử trên database PostgreSQL tạm |
 | `uploads` | Tệp người dùng tải lên. Sao lưu cùng database |
 
 `StudentProfileService` quản lý hồ sơ, khoa và tên người dùng. `ModeratorProfileService` quản lý hồ sơ kiểm duyệt viên. `AdminProfileService` xử lý việc xem và cập nhật hồ sơ cá nhân của quản trị viên. `AdministrationService` quản lý tài khoản, danh mục, kiểm duyệt tin đăng và tự động mở khóa tài khoản khi hết hạn.
@@ -98,10 +118,4 @@ java -jar target/student-marketplace-0.1.0-SNAPSHOT.jar
 
 ## Kiểm thử
 
-Chạy từ thư mục gốc bằng PowerShell 7. Đặt `DB_USER` và `DB_PASSWORD` cho tài khoản MySQL cục bộ có quyền tạo database, bảng, trigger và xóa database tạm.
-
-```powershell
-./scripts/test.ps1 -Mysql 'C:/Program Files/MySQL/MySQL Server 8.0/bin/mysql.exe'
-```
-
-Script tạo database riêng với tên ngẫu nhiên, nạp schema và dữ liệu mẫu, chạy Maven rồi xóa database tạm. Chạy riêng `mvn test` có thể bỏ qua các bài kiểm thử cần MySQL. Kiểm thử Google dùng dữ liệu xác thực mô phỏng. Để kiểm tra đăng nhập thực tế cần OAuth client và tài khoản Google của trường.
+Chạy `./scripts/test.ps1` từ thư mục gốc bằng PowerShell 7 với Docker đang chạy. Thêm `-Java25Docker` để chạy Maven bằng JDK 25 trong container. Script tạo PostgreSQL 17 tạm, nạp schema và dữ liệu mẫu rồi dừng container sau khi kiểm thử. Chạy riêng `mvn test` có thể bỏ qua các bài cần PostgreSQL. Kiểm thử Google dùng dữ liệu xác thực mô phỏng. Để kiểm tra đăng nhập thực tế cần OAuth client và tài khoản Google của trường.

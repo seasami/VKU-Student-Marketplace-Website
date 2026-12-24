@@ -136,7 +136,7 @@ public class GoogleAccountService {
             } catch (IllegalArgumentException | SecurityException e) {
                 result = "failed";
             } catch (SQLException e) {
-                if (e.getErrorCode() != 1062) throw e;
+                if (!"23505".equals(e.getSQLState())) throw e;
                 result = "conflict";
             }
         }
@@ -220,7 +220,7 @@ public class GoogleAccountService {
             });
             auth.startSession(request, account);
         } catch (SQLException e) {
-            if (e.getErrorCode() == 1062) throw new IllegalArgumentException("Tài khoản, mã sinh viên hoặc số điện thoại đã tồn tại.", e);
+            if ("23505".equals(e.getSQLState())) throw new IllegalArgumentException("Tài khoản, mã sinh viên hoặc số điện thoại đã tồn tại.", e);
             throw e;
         }
     }

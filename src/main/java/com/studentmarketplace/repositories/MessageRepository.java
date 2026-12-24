@@ -102,10 +102,9 @@ public class MessageRepository {
 
     public void markReadThrough(Long conversationId, Long userId, Long messageId) throws SQLException {
         String sql = """
-                UPDATE message m JOIN message seen
-                  ON seen.message_id = ? AND seen.conversation_id = m.conversation_id
-                SET m.read_at = CURRENT_TIMESTAMP
-                WHERE m.conversation_id = ? AND ? IN (m.buyer_id, m.seller_id)
+                UPDATE message m SET read_at = CURRENT_TIMESTAMP
+                FROM message seen WHERE seen.message_id = ? AND seen.conversation_id = m.conversation_id
+                  AND m.conversation_id = ? AND ? IN (m.buyer_id, m.seller_id)
                   AND m.sender_id <> ? AND m.read_at IS NULL AND m.message_id <= seen.message_id
                 """;
         try (Connection connection = DatabaseConnection.getConnection();

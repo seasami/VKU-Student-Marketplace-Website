@@ -12,7 +12,7 @@ import com.studentmarketplace.models.User;
 
 public class UserRepository {
     public List<User> all() throws SQLException {
-        String sql = "SELECT * FROM user";
+        String sql = "SELECT * FROM app_user";
         List<User> users = new ArrayList<>();
         try (Connection connection = DatabaseConnection.getConnection();
              PreparedStatement statement = connection.prepareStatement(sql);
@@ -25,7 +25,7 @@ public class UserRepository {
     }
 
     public Optional<User> findById(Long id) throws SQLException {
-        String sql = "SELECT * FROM user WHERE user_id = ?";
+        String sql = "SELECT * FROM app_user WHERE user_id = ?";
         try (Connection connection = DatabaseConnection.getConnection();
              PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setLong(1, id);
@@ -39,7 +39,7 @@ public class UserRepository {
     }
 
     public Optional<User> findByUsername(String username) throws SQLException {
-        String sql = "SELECT * FROM user WHERE username = ?";
+        String sql = "SELECT * FROM app_user WHERE lower(username) = lower(?)";
         try (Connection connection = DatabaseConnection.getConnection();
              PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setString(1, username);
@@ -53,7 +53,7 @@ public class UserRepository {
     }
 
     public Optional<User> findByEmail(String email) throws SQLException {
-        String sql = "SELECT * FROM user WHERE email = ?";
+        String sql = "SELECT * FROM app_user WHERE lower(email) = lower(?)";
         try (Connection connection = DatabaseConnection.getConnection();
              PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setString(1, email);
@@ -73,7 +73,7 @@ public class UserRepository {
     }
 
     public Long insert(Connection connection, User user) throws SQLException {
-        String sql = "INSERT INTO user (username, email, password_hash, role, status) VALUES (?, ?, ?, ?, ?)";
+        String sql = "INSERT INTO app_user (username, email, password_hash, role, status) VALUES (?, ?, ?, ?, ?)";
         try (PreparedStatement statement = connection.prepareStatement(sql, PreparedStatement.RETURN_GENERATED_KEYS)) {
             statement.setString(1, user.getUsername());
             statement.setString(2, user.getEmail());
@@ -95,7 +95,7 @@ public class UserRepository {
     }
 
     public Optional<String> findStatusForUpdate(Connection connection, Long userId) throws SQLException {
-        String sql = "SELECT status FROM user WHERE user_id = ? FOR UPDATE";
+        String sql = "SELECT status FROM app_user WHERE user_id = ? FOR UPDATE";
         try (PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setLong(1, userId);
             try (ResultSet resultSet = statement.executeQuery()) {
@@ -107,9 +107,9 @@ public class UserRepository {
     public int updatePasswordIfUnchanged(Long userId, String currentPasswordHash, String newPasswordHash)
             throws SQLException {
         String sql = """
-                UPDATE user SET password_hash = ?
+                UPDATE app_user SET password_hash = ?
                 WHERE user_id = ? AND status = 'ACTIVE'
-                  AND CAST(password_hash AS BINARY) = CAST(? AS BINARY)
+                  AND password_hash = ?
                 """;
         try (Connection connection = DatabaseConnection.getConnection();
              PreparedStatement statement = connection.prepareStatement(sql)) {
@@ -121,7 +121,7 @@ public class UserRepository {
     }
 
     public int delete(Connection connection, Long userId) throws SQLException {
-        String sql = "DELETE FROM user WHERE user_id = ? AND status = 'DISABLED'";
+        String sql = "DELETE FROM app_user WHERE user_id = ? AND status = 'DISABLED'";
         try (PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setLong(1, userId);
             return statement.executeUpdate();
@@ -132,9 +132,8 @@ public class UserRepository {
 
     public Optional<Identity> identity(Connection connection, String email, boolean lock) throws SQLException {
         String sql = """
-                SELECT *, IF(username_changed_at + INTERVAL 30 DAY > NOW(),
-                       DATE_FORMAT(username_changed_at + INTERVAL 30 DAY, '%d/%m/%Y %H:%i:%s'), NULL) AS next_change
-                FROM user WHERE email = ?
+                SELECT *, CASE WHEN username_changed_at + INTERVAL '30 DAY' > NOW() THEN TO_CHAR(username_changed_at + INTERVAL '30 DAY', 'DD/MM/YYYY HH24:MI:SS') ELSE NULL END AS next_change
+                FROM app_user WHERE lower(email) = lower(?)
                 """ + (lock ? " FOR UPDATE" : "");
         try (var statement = connection.prepareStatement(sql)) {
             statement.setString(1, email);
@@ -147,7 +146,7 @@ public class UserRepository {
 
     public void bindGoogle(Connection connection, Long id, String subject) throws SQLException {
         try (var statement = connection.prepareStatement("""
-                UPDATE user SET google_sub=? WHERE user_id=? AND role='STUDENT'
+                UPDATE app_user SET google_sub=? WHERE user_id=? AND role='STUDENT'
                 AND status='ACTIVE' AND google_sub IS NULL
                 """)) {
             statement.setString(1, subject);
@@ -158,9 +157,9 @@ public class UserRepository {
 
     public void rename(Connection connection, Long id, String username) throws SQLException {
         try (var statement = connection.prepareStatement("""
-                UPDATE user SET username=?, username_changed_at=NOW()
+                UPDATE app_user SET username=?, username_changed_at=NOW()
                 WHERE user_id=? AND role='STUDENT' AND status='ACTIVE'
-                AND (username_changed_at IS NULL OR username_changed_at + INTERVAL 30 DAY <= NOW())
+                AND (username_changed_at IS NULL OR username_changed_at + INTERVAL '30 DAY' <= NOW())
                 """)) {
             statement.setString(1, username);
             statement.setLong(2, id);

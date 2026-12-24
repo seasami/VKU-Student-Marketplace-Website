@@ -4,3 +4,16 @@
 !src/main/
 !src/main/**
 **/.env*
+
+# Local credentials and certificates
+.env*
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+**/*.pem
+**/*.key
+**/*.p12
+**/*.pfx
+**/*.jks

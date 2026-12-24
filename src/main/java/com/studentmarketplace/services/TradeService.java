@@ -184,9 +184,8 @@ public class TradeService {
                         UPDATE payment_detail SET status='REFUNDED' WHERE order_id=? AND status='PAID'
                         """,id));
                 if (returned) update(c, """
-                        UPDATE product p JOIN market_order o USING(product_id)
-                        SET p.stock_quantity=p.stock_quantity+o.quantity
-                        WHERE o.order_id=? AND o.stock_reserved_on_accept=TRUE
+                        UPDATE product p SET stock_quantity=p.stock_quantity+o.quantity
+                        FROM market_order o WHERE p.product_id=o.product_id AND o.order_id=? AND o.stock_reserved_on_accept=TRUE
                         """,id);
                 next = "CANCELLED";
                 requireChanged(update(c, """
@@ -315,7 +314,7 @@ public class TradeService {
                 reviews.insert(connection, new Review(id, order.getBuyerId(), order.getSellerId(),
                         actor, recipient, stars, comment));
             } catch (SQLException exception) {
-                if (exception.getErrorCode() == 1062) {
+                if ("23505".equals(exception.getSQLState())) {
                     throw new IllegalStateException("Bạn đã đánh giá đơn này rồi.", exception);
                 }
                 throw exception;

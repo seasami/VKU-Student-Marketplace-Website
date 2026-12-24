@@ -20,7 +20,7 @@ public class CartRepository {
                         AND c.status = 'ACTIVE') AS available
                 FROM cart_item i
                 JOIN product p ON p.product_id = i.product_id
-                JOIN user s ON s.user_id = p.seller_id
+                JOIN app_user s ON s.user_id = p.seller_id
                 JOIN category c ON c.category_id = p.category_id
                 WHERE i.buyer_id = ?
                 ORDER BY i.updated_at DESC, p.product_id DESC
@@ -43,7 +43,7 @@ public class CartRepository {
     public void save(Long buyer, Long product, int quantity) throws SQLException {
         String sql = """
                 INSERT INTO cart_item (buyer_id, product_id, quantity) VALUES (?, ?, ?)
-                ON DUPLICATE KEY UPDATE quantity = ?, updated_at = CURRENT_TIMESTAMP
+                ON CONFLICT (buyer_id,product_id) DO UPDATE SET quantity = ?, updated_at = CURRENT_TIMESTAMP
                 """;
         try (Connection connection = DatabaseConnection.getConnection();
              PreparedStatement statement = connection.prepareStatement(sql)) {

@@ -46,7 +46,7 @@ public class ModeratorProfileService {
             repository.update(profile);
             return true;
         } catch (SQLException e) {
-            if (e.getErrorCode() == 1062) {
+            if ("23505".equals(e.getSQLState())) {
                 throw new IllegalArgumentException("Mã kiểm duyệt viên hoặc số điện thoại đã được sử dụng.", e);
             }
             throw e;

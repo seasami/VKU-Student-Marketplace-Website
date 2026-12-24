@@ -83,13 +83,13 @@ public class AdministrationService {
                 return saved;
             });
         } catch (SQLException exception) {
-            if (exception.getErrorCode() == 1062) {
+            if ("23505".equals(exception.getSQLState())) {
                 throw new IllegalArgumentException("Đã có danh mục cùng tên trong nhóm này.", exception);
             }
             if ("45000".equals(exception.getSQLState())) {
                 throw new IllegalArgumentException("Không thể chọn chính danh mục hoặc danh mục con làm cha.", exception);
             }
-            if (exception.getErrorCode() == 1452) {
+            if ("23503".equals(exception.getSQLState())) {
                 throw new IllegalArgumentException("Danh mục cha không còn tồn tại.", exception);
             }
             throw exception;
@@ -117,7 +117,7 @@ public class AdministrationService {
                 return null;
             });
         } catch (SQLException exception) {
-            if (exception.getErrorCode() == 1451) {
+            if ("23503".equals(exception.getSQLState())) {
                 throw new IllegalStateException("Danh mục còn danh mục con hoặc tin đăng. Bạn có thể ngừng hoạt động danh mục.", exception);
             }
             throw exception;
@@ -142,7 +142,7 @@ public class AdministrationService {
     public record StatusChange(String status, String reason, Integer days) {}
 
     private static void notice(Connection c, Long user, String title, String reason) throws SQLException {
-        update(c, "INSERT INTO moderation_notice(user_id,audit_id,title,reason) VALUES (?,LAST_INSERT_ID(),?,?)",
+        update(c, "INSERT INTO moderation_notice(user_id,audit_id,title,reason) VALUES (?,currval(pg_get_serial_sequence('admin_audit','audit_id')),?,?)",
                 user,title,reason);
     }
 
@@ -159,14 +159,14 @@ public class AdministrationService {
         }
         inTransaction(c -> {
             // Serialize administrator changes so two administrators cannot disable each other.
-            var admins = rows(c,"SELECT user_id FROM user WHERE role='ADMIN' AND status='ACTIVE' ORDER BY user_id FOR UPDATE");
+            var admins = rows(c,"SELECT user_id FROM app_user WHERE role='ADMIN' AND status='ACTIVE' ORDER BY user_id FOR UPDATE");
             if (admins.stream().noneMatch(row -> actor.toString().equals(row.get("user_id").toString()))) {
                 throw new SecurityException("Quyền quản trị đã thay đổi.");
             }
             String old = users.findStatusForUpdate(c,id).orElseThrow(() -> new ItemNotFoundException("Không tìm thấy tài khoản."));
             if (status.equals(old) && !lock) return null;
-            update(c,"UPDATE user SET status=?,locked_until=DATE_ADD(NOW(),INTERVAL ? DAY) WHERE user_id=?",status,days,id);
-            if (rows(c,"SELECT user_id FROM user WHERE role='ADMIN' AND status='ACTIVE' LIMIT 1").isEmpty()) {
+            update(c,"UPDATE app_user SET status=?,locked_until=NOW()+(? * INTERVAL '1 DAY') WHERE user_id=?",status,days,id);
+            if (rows(c,"SELECT user_id FROM app_user WHERE role='ADMIN' AND status='ACTIVE' LIMIT 1").isEmpty()) {
                 throw new IllegalStateException("Phải giữ ít nhất một quản trị viên hoạt động.");
             }
             String duration = days == null ? "vô thời hạn" : days + " ngày";
@@ -180,12 +180,12 @@ public class AdministrationService {
     public void unlockExpired() throws SQLException {
         inTransaction(c -> {
             var due = rows(c,"""
-                    SELECT user_id FROM user WHERE status='LOCKED' AND locked_until<=NOW()
+                    SELECT user_id FROM app_user WHERE status='LOCKED' AND locked_until<=NOW()
                     ORDER BY locked_until LIMIT 100 FOR UPDATE SKIP LOCKED
                     """);
             for (var row : due) {
                 Long id = Long.valueOf(row.get("user_id").toString());
-                update(c,"UPDATE user SET status='ACTIVE',locked_until=NULL WHERE user_id=?",id);
+                update(c,"UPDATE app_user SET status='ACTIVE',locked_until=NULL WHERE user_id=?",id);
                 audit(c,null,"ACCOUNT_UNLOCK",id,"Hết thời gian khóa");
             }
             return null;

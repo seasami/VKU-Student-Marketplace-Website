@@ -20,7 +20,7 @@ import com.studentmarketplace.repositories.DatabaseConnection;
 
 @SpringBootTest(properties = {"GOOGLE_CLIENT_ID=test", "GOOGLE_CLIENT_SECRET=test"})
 @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
-@EnabledIfEnvironmentVariable(named="DB_URL", matches="jdbc:mysql://127[.]0[.]0[.]1:3306/market_test_[a-f0-9]{32}")
+@EnabledIfEnvironmentVariable(named="DB_URL", matches="jdbc:postgresql://127[.]0[.]0[.]1:[0-9]+/market_test_[a-f0-9]{32}")
 class MarketplaceTest {
     @Autowired WebApplicationContext context;
     @Autowired TradeService trades;
@@ -47,6 +47,7 @@ class MarketplaceTest {
     long number(String sql) throws SQLException {
         try (var statement = db.createStatement(); var rows = statement.executeQuery(sql)) {
             assertTrue(rows.next());
+            if (rows.getObject(1) instanceof Boolean flag) return flag ? 1 : 0;
             return rows.getLong(1);
         }
     }
@@ -72,11 +73,11 @@ class MarketplaceTest {
     }
 
     @Test void saveAndRemoveFavorite() throws Exception {
-        long student = number("SELECT user_id FROM user WHERE username='gia_huy_mau'");
+        long student = number("SELECT user_id FROM app_user WHERE username='gia_huy_mau'");
         long listing = number("""
                 SELECT p.product_id FROM product p
                 JOIN category c ON c.category_id=p.category_id AND c.status='ACTIVE'
-                JOIN user u ON u.user_id=p.seller_id AND u.status='ACTIVE'
+                JOIN app_user u ON u.user_id=p.seller_id AND u.status='ACTIVE'
                 WHERE p.status='ACTIVE' AND p.stock_quantity>0 AND p.seller_id<>%1$d
                 AND NOT EXISTS (SELECT 1 FROM favorite WHERE user_id=%1$d AND product_id=p.product_id)
                 LIMIT 1
@@ -162,13 +163,13 @@ class MarketplaceTest {
         due(id);
         assertThrows(IllegalStateException.class, () -> trades.issuePaymentCode(buyer, id));
         assertThrows(IllegalStateException.class, () -> trades.act(buyer, id, "PAY", null, code));
-        execute("CREATE TRIGGER fail_history BEFORE INSERT ON order_status_history FOR EACH ROW SIGNAL SQLSTATE '45000'");
+        execute("CREATE FUNCTION fail_history() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'test failure'; END; $$; CREATE TRIGGER fail_history BEFORE INSERT ON order_status_history FOR EACH ROW EXECUTE FUNCTION fail_history()");
         try {
             assertThrows(SQLException.class, () -> trades.expire(id));
             assertEquals(8, stock());
             assertEquals(1, number("SELECT status='PENDING' FROM payment_code WHERE order_id=" + id));
-        } finally { execute("DROP TRIGGER fail_history"); }
-        assertEquals(1, number("SELECT COUNT(*) FROM market_order WHERE payment_due_at=accepted_at+INTERVAL 30 MINUTE AND stock_reserved_on_accept=0"));
+        } finally { execute("DROP TRIGGER fail_history ON order_status_history; DROP FUNCTION fail_history()"); }
+        assertEquals(1, number("SELECT COUNT(*) FROM market_order WHERE payment_due_at=accepted_at+INTERVAL '30 MINUTE' AND stock_reserved_on_accept=FALSE"));
         try (var pool = Executors.newVirtualThreadPerTaskExecutor()) {
             var other = pool.submit(() -> { job.run(); return true; });
             job.run();
@@ -176,7 +177,7 @@ class MarketplaceTest {
         }
         job.run();
         assertEquals(10, stock());
-        assertEquals(1, number("SELECT COUNT(*) FROM market_order WHERE status='EXPIRED' AND stock_reserved_on_accept=0"));
+        assertEquals(1, number("SELECT COUNT(*) FROM market_order WHERE status='EXPIRED' AND stock_reserved_on_accept=FALSE"));
         assertEquals(1, number("SELECT COUNT(*) FROM order_status_history WHERE new_status='EXPIRED' AND order_id=" + id));
         assertEquals(1, number("SELECT status<>'PENDING' FROM payment_code WHERE order_id=" + id));
     }
@@ -194,9 +195,9 @@ class MarketplaceTest {
         mvc.perform(post("/api/auth/logout").header("X-CSRF-TOKEN", token)).andExpect(status().isForbidden());
         for (int i=0; i<5; i++) login(i%2==0 ? "GIA_HUY_MAU" : "gia_huy_mau", "wrong").andExpect(status().isUnauthorized());
         login("gia_huy_mau", "ChoSinhVien2026!").andExpect(status().isTooManyRequests()).andExpect(header().exists("Retry-After"));
-        execute("UPDATE login_attempt SET blocked_until=NOW() WHERE attempt_key LIKE 'user:%'");
+        execute("UPDATE login_attempt SET blocked_until=NOW() WHERE attempt_key ILIKE 'user:%'");
         login("gia_huy_mau", "ChoSinhVien2026!").andExpect(status().isOk());
-        assertEquals(5, number("SELECT failures FROM login_attempt WHERE attempt_key LIKE 'ip:%'"));
+        assertEquals(5, number("SELECT failures FROM login_attempt WHERE attempt_key ILIKE 'ip:%'"));
         mvc.perform(post("/api/auth/logout").session(session).contentType("application/json")
                 .header("X-CSRF-TOKEN", token)).andExpect(status().isNoContent());
     }
@@ -222,7 +223,7 @@ class MarketplaceTest {
 
     @Test @Order(6) void reissueAndRestart() throws Exception {
         long id = reserve();
-        execute("UPDATE market_order SET payment_due_at=NOW()+INTERVAL 3 MINUTE WHERE order_id=" + id);
+        execute("UPDATE market_order SET payment_due_at=NOW()+INTERVAL '3 MINUTE' WHERE order_id=" + id);
         var first = new TradeService(new SimulatedPaymentService("test-key"), new WalletService(), 30);
         var second = new TradeService(new SimulatedPaymentService("test-key"), new WalletService(), 30);
         var original = first.issuePaymentCode(buyer, id);
@@ -300,7 +301,7 @@ class MarketplaceTest {
         loadToken();
         login("quan_tri_mau","ChoSinhVien2026!").andExpect(status().isOk())
                 .andExpect(jsonPath("$.nextPage").value("/admin"));
-        return number("SELECT user_id FROM user WHERE username='quan_tri_mau'");
+        return number("SELECT user_id FROM app_user WHERE username='quan_tri_mau'");
     }
 
     org.springframework.test.web.servlet.ResultActions change(String endpoint, String json) throws Exception {
@@ -325,12 +326,12 @@ class MarketplaceTest {
         assertThrows(IllegalStateException.class, () ->
                 trades.resolve(admin,id,new TradeService.Decision(""+first,"COMPLETE","Cũ",false)));
         var refund = new TradeService.Decision(""+dispute,"REFUND","Nhận lại đủ hàng",true);
-        execute("CREATE TRIGGER fail_audit BEFORE INSERT ON admin_audit FOR EACH ROW SIGNAL SQLSTATE '45000'");
+        execute("CREATE FUNCTION fail_audit() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'test failure'; END; $$; CREATE TRIGGER fail_audit BEFORE INSERT ON admin_audit FOR EACH ROW EXECUTE FUNCTION fail_audit()");
         try {
             assertThrows(SQLException.class, () -> trades.resolve(admin,id,refund));
             assertEquals(8,stock());
             assertEquals(1,number("SELECT status='PAID' FROM payment_detail WHERE order_id=" + id));
-        } finally { execute("DROP TRIGGER fail_audit"); }
+        } finally { execute("DROP TRIGGER fail_audit ON admin_audit; DROP FUNCTION fail_audit()"); }
         var gate = new CyclicBarrier(2);
         Callable<Boolean> decide = () -> {
             gate.await();
@@ -378,10 +379,10 @@ class MarketplaceTest {
         String endpoint = "accounts/" + seller + "/status";
         change(endpoint,"{\"status\":\"LOCKED\"}").andExpect(status().isBadRequest());
         change(endpoint,lock).andExpect(status().isNoContent());
-        assertEquals(1,number("SELECT status='LOCKED' AND locked_until>NOW() FROM user WHERE user_id=" + seller));
-        execute("UPDATE user SET locked_until=NOW() WHERE user_id=" + seller);
+        assertEquals(1,number("SELECT status='LOCKED' AND locked_until>NOW() FROM app_user WHERE user_id=" + seller));
+        execute("UPDATE app_user SET locked_until=NOW() WHERE user_id=" + seller);
         management.unlockExpired();
-        assertEquals(1,number("SELECT status='ACTIVE' AND locked_until IS NULL FROM user WHERE user_id=" + seller));
+        assertEquals(1,number("SELECT status='ACTIVE' AND locked_until IS NULL FROM app_user WHERE user_id=" + seller));
         change("listings/" + product + "/status","{\"status\":\"REMOVED\"}").andExpect(status().isBadRequest());
         change("listings/" + product + "/status","{\"status\":\"REMOVED\",\"reason\":\"Vi phạm\"}").andExpect(status().isNoContent());
         var notices = notifications.list(seller).items().stream().filter(i -> i.kind().equals("NOTICE")).toList();
@@ -389,7 +390,7 @@ class MarketplaceTest {
         notifications.markRead(seller,"NOTICE",Long.valueOf(notices.getFirst().id()));
         assertEquals(1,number("SELECT COUNT(*) FROM moderation_notice WHERE read_at IS NOT NULL AND user_id=" + seller));
         change(endpoint,"{\"status\":\"LOCKED\",\"reason\":\"Khóa lâu dài\"}").andExpect(status().isNoContent());
-        assertEquals(1,number("SELECT locked_until IS NULL FROM user WHERE user_id=" + seller));
+        assertEquals(1,number("SELECT locked_until IS NULL FROM app_user WHERE user_id=" + seller));
         change(endpoint,"{\"status\":\"ACTIVE\"}").andExpect(status().isNoContent());
     }
 
@@ -438,17 +439,17 @@ class MarketplaceTest {
         change("categories/" + key,category.replace("ACTIVE","INACTIVE")).andExpect(status().isNoContent());
         mvc.perform(delete("/api/admin/categories/" + key).session(session).header("X-CSRF-TOKEN",token))
                 .andExpect(status().isNoContent());
-        assertEquals(3,number("SELECT COUNT(*) FROM admin_audit WHERE action_name LIKE 'CATEGORY_%' AND actor_id=" + admin));
+        assertEquals(3,number("SELECT COUNT(*) FROM admin_audit WHERE action_name ILIKE 'CATEGORY_%' AND actor_id=" + admin));
         mvc.perform(post("/api/admin/accounts").session(session).header("X-CSRF-TOKEN",token)
                 .contentType("application/json").content("""
                         {"username":"temporary","email":"temporary@vku.udn.vn","password":"Temporary123!","role":"MODERATOR"}
                         """)).andExpect(status().isCreated());
-        long id = number("SELECT user_id FROM user WHERE username='temporary'");
+        long id = number("SELECT user_id FROM app_user WHERE username='temporary'");
         change("accounts/" + id + "/status","{\"status\":\"DISABLED\"}").andExpect(status().isNoContent());
         mvc.perform(delete("/api/admin/accounts/" + id).session(session).header("X-CSRF-TOKEN",token))
                 .andExpect(status().isNoContent());
-        assertEquals(3,number("SELECT COUNT(*) FROM admin_audit WHERE action_name LIKE 'ACCOUNT_%' AND target_id=" + id));
-        assertEquals(0,number("SELECT COUNT(*) FROM admin_audit WHERE detail LIKE '%Temporary123!%'"));
+        assertEquals(3,number("SELECT COUNT(*) FROM admin_audit WHERE action_name ILIKE 'ACCOUNT_%' AND target_id=" + id));
+        assertEquals(0,number("SELECT COUNT(*) FROM admin_audit WHERE detail ILIKE '%Temporary123!%'"));
         execute("INSERT INTO report(reporter_id,target_type,target_user_id,reason) VALUES (" + buyer + ",'USER'," + seller + ",'Kiểm thử')");
         long report = number("SELECT MAX(report_id) FROM report");
         change("reports/" + report,"{\"status\":\"RESOLVED\",\"note\":\"Đã giải quyết\"}").andExpect(status().isNoContent());
@@ -465,7 +466,7 @@ class MarketplaceTest {
 
         long admin = adminLogin();
         execute("INSERT INTO report(reporter_id,target_type,target_user_id,reason) "
-                + "SELECT user_id,'USER'," + admin + ",'Kiểm thử' FROM user WHERE role='STUDENT' LIMIT 3");
+                + "SELECT user_id,'USER'," + admin + ",'Kiểm thử' FROM app_user WHERE role='STUDENT' LIMIT 3");
         long report = number("SELECT MAX(report_id) FROM report");
         mvc.perform(get(api).session(session)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.items[?(@.kind == 'RISK')]").isNotEmpty());
@@ -498,7 +499,7 @@ class MarketplaceTest {
                 "admin/withdrawals","admin/notifications","moderation/team")) {
             mvc.perform(get("/api/"+api).session(session)).andExpect(status().isForbidden());
         }
-        long admin = number("SELECT user_id FROM user WHERE role='ADMIN' LIMIT 1");
+        long admin = number("SELECT user_id FROM app_user WHERE role='ADMIN' LIMIT 1");
         work("ACCOUNT/"+admin,"LOCK").andExpect(status().isForbidden());
         work("ACCOUNT/"+buyer,"LOCK").andExpect(status().isBadRequest());
         work("ACCOUNT/"+buyer,"WARN").andExpect(status().isNoContent());
@@ -524,13 +525,13 @@ class MarketplaceTest {
                 .contentType("application/json").content("""
                         {"username":"mod_test","email":"modtest@example.com","password":"Sample123!","role":"MODERATOR"}
                         """)).andExpect(status().isCreated());
-        assertEquals(1,number("SELECT COUNT(*) FROM user JOIN moderator USING(user_id) WHERE username='mod_test' AND role='MODERATOR'"));
+        assertEquals(1,number("SELECT COUNT(*) FROM app_user JOIN moderator USING(user_id) WHERE username='mod_test' AND role='MODERATOR'"));
     }
 
     @Test @Order(19) void separateModeratorProfiles() throws Exception {
         long admin = adminLogin();
-        long mod = number("SELECT user_id FROM user WHERE username='mod'");
-        assertEquals(0, number("SELECT COUNT(*) FROM admin JOIN user USING(user_id) WHERE role='MODERATOR'"));
+        long mod = number("SELECT user_id FROM app_user WHERE username='mod'");
+        assertEquals(0, number("SELECT COUNT(*) FROM admin JOIN app_user USING(user_id) WHERE role='MODERATOR'"));
         assertThrows(SQLException.class, () -> execute("INSERT INTO admin(user_id) VALUES (" + mod + ")"));
         assertThrows(SQLException.class, () -> execute("INSERT INTO moderator(user_id) VALUES (" + admin + ")"));
         mvc.perform(get("/api/moderators/me").session(session)).andExpect(status().isForbidden());
@@ -542,7 +543,7 @@ class MarketplaceTest {
                 .contentType("application/json").content("""
                         {"username":"mod_profile","email":"modprofile@example.com","password":"Sample123!","role":"MODERATOR"}
                         """)).andExpect(status().isCreated());
-        long id = number("SELECT user_id FROM moderator JOIN user USING(user_id) WHERE username='mod_profile'");
+        long id = number("SELECT user_id FROM moderator JOIN app_user USING(user_id) WHERE username='mod_profile'");
         session = new MockHttpSession();
         loadToken();
         login("mod_profile","Sample123!").andExpect(jsonPath("$.nextPage").value("/moderator/profile"));
@@ -611,8 +612,8 @@ class MarketplaceTest {
         loadToken();
         login("gia_huy_mau","ChoSinhVien2026!").andExpect(status().isOk());
         long thread = number("""
-                SELECT c.conversation_id FROM conversation c JOIN user u ON u.user_id=c.buyer_id
-                JOIN user v ON v.user_id=c.seller_id WHERE u.username='gia_huy_mau'
+                SELECT c.conversation_id FROM conversation c JOIN app_user u ON u.user_id=c.buyer_id
+                JOIN app_user v ON v.user_id=c.seller_id WHERE u.username='gia_huy_mau'
                 AND v.username='minh_anh_mau' AND c.status='OPEN' LIMIT 1
                 """);
         String path = "/api/marketplace/conversations/" + thread + "/messages";
@@ -641,7 +642,7 @@ class MarketplaceTest {
     @Test @Order(20) void moderatorCaseAssignmentsAndStudentLock() throws Exception {
         loadToken();
         login("mod","password123").andExpect(status().isOk());
-        long mod = number("SELECT user_id FROM user WHERE username='mod'");
+        long mod = number("SELECT user_id FROM app_user WHERE username='mod'");
         execute("INSERT INTO support_ticket(requester_id,subject,description) VALUES (" + buyer + ",'Hỗ trợ','Kiểm thử')");
         long ticket = number("SELECT MAX(ticket_id) FROM support_ticket");
         work("SUPPORT/" + ticket,"CLAIM").andExpect(status().isNoContent());
@@ -660,10 +661,10 @@ class MarketplaceTest {
                 .contentType("application/json").content("""
                         {"action":"LOCK","note":"Vi phạm","days":3}
                         """)).andExpect(status().isNoContent());
-        assertEquals(1,number("SELECT status='LOCKED' AND locked_until>NOW() FROM user WHERE user_id=" + buyer));
+        assertEquals(1,number("SELECT status='LOCKED' AND locked_until>NOW() FROM app_user WHERE user_id=" + buyer));
         long penalty = number("SELECT MAX(audit_id) FROM moderation_penalty WHERE student_id=" + buyer);
         adminLogin();
         work("PENALTY/" + penalty,"REVOKE").andExpect(status().isNoContent());
-        assertEquals(1,number("SELECT status='ACTIVE' FROM user WHERE user_id=" + buyer));
+        assertEquals(1,number("SELECT status='ACTIVE' FROM app_user WHERE user_id=" + buyer));
     }
 }

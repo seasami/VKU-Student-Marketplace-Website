@@ -13,7 +13,6 @@ import com.studentmarketplace.repositories.UserRepository;
 import com.studentmarketplace.utilities.ValidationUtil;
 
 public class StudentProfileService {
-    private static final int DUPLICATE_KEY_ERROR = 1062;
 
     public static final List<String> FACULTIES = List.of(
             "Khoa Khoa học máy tính", "Khoa Kỹ thuật máy tính và Điện tử", "Khoa Kinh tế số",
@@ -40,7 +39,7 @@ public class StudentProfileService {
                 return new Username(replacement, userRepository.identity(c, user.getEmail(), false).orElseThrow().nextChange());
             });
         } catch (SQLException e) {
-            if (e.getErrorCode() == DUPLICATE_KEY_ERROR) throw new IllegalArgumentException("Tên người dùng đã tồn tại.", e);
+            if ("23505".equals(e.getSQLState())) throw new IllegalArgumentException("Tên người dùng đã tồn tại.", e);
             throw e;
         }
     }

@@ -23,7 +23,7 @@ import com.studentmarketplace.repositories.DatabaseConnection;
 import com.studentmarketplace.repositories.UserRepository;
 
 @SpringBootTest(properties = {"GOOGLE_CLIENT_ID=test", "GOOGLE_CLIENT_SECRET=test"})
-@EnabledIfEnvironmentVariable(named="DB_URL", matches="jdbc:mysql://127[.]0[.]0[.]1:3306/market_test_[a-f0-9]{32}")
+@EnabledIfEnvironmentVariable(named="DB_URL", matches="jdbc:postgresql://127[.]0[.]0[.]1:[0-9]+/market_test_[a-f0-9]{32}")
 class GoogleAccountTest {
     @Autowired GoogleAccountService google;
     @Autowired AuthService auth;
@@ -155,7 +155,7 @@ class GoogleAccountTest {
             assertEquals(java.util.Set.of(200,409), java.util.Set.of(one.get(), two.get()));
         }
         try (var c = DatabaseConnection.getConnection(); var s = c.createStatement()) {
-            s.executeUpdate("UPDATE user SET username_changed_at=NOW()-INTERVAL 30 DAY WHERE email='first@vku.udn.vn'");
+            s.executeUpdate("UPDATE app_user SET username_changed_at=NOW()-INTERVAL '30 DAY' WHERE email='first@vku.udn.vn'");
         }
         mvc.perform(put("/api/students/me/username").session(session).with(csrf()).contentType("application/json")
                 .content("{\"username\":\"another\"}")).andExpect(status().isOk());

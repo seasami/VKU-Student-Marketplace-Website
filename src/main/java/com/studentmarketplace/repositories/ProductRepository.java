@@ -16,7 +16,7 @@ public class ProductRepository {
             SELECT p.*, c.category_name, seller.username AS seller_name, cover.storage_path, cover.alt_text
             FROM product p
             JOIN category c ON c.category_id = p.category_id AND c.status = 'ACTIVE'
-            JOIN user seller ON seller.user_id = p.seller_id AND seller.status = 'ACTIVE'
+            JOIN app_user seller ON seller.user_id = p.seller_id AND seller.status = 'ACTIVE'
             LEFT JOIN product_image cover ON cover.image_id = (
                 SELECT i.image_id FROM product_image i WHERE i.product_id = p.product_id
                 ORDER BY i.sort_order, i.image_id LIMIT 1
@@ -57,7 +57,7 @@ public class ProductRepository {
         sql.append(AVAILABLE_LISTINGS);
         if (keyword != null) {
             String pattern = "%" + keyword.replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%";
-            sql.append(" AND (p.title LIKE ? ESCAPE '!' OR p.description LIKE ? ESCAPE '!')");
+            sql.append(" AND (p.title ILIKE ? ESCAPE '!' OR p.description ILIKE ? ESCAPE '!')");
             parameters.add(pattern);
             parameters.add(pattern);
         }
@@ -199,10 +199,9 @@ public class ProductRepository {
 
     public int moderate(Connection connection, Long id, String status) throws SQLException {
         String sql = """
-                UPDATE product p JOIN category c ON c.category_id = p.category_id
-                JOIN user seller ON seller.user_id = p.seller_id
-                SET p.status = ?, p.moderation_hold=FALSE
-                WHERE p.product_id = ? AND (
+                UPDATE product p SET status = ?, moderation_hold=FALSE
+                FROM category c, app_user seller
+                WHERE c.category_id = p.category_id AND seller.user_id = p.seller_id AND p.product_id = ? AND (
                     (? = 'HIDDEN' AND p.status = 'ACTIVE')
                     OR (? = 'ACTIVE' AND p.status = 'HIDDEN' AND p.stock_quantity > 0
                         AND c.status = 'ACTIVE' AND seller.status = 'ACTIVE')
@@ -256,7 +255,7 @@ public class ProductRepository {
         List<Object> parameters = new ArrayList<>();
 
         if (title != null && !title.isBlank()) {
-            sql += " AND title LIKE ?";
+            sql += " AND title ILIKE ?";
             parameters.add("%" + title + "%");
         }
         if (categoryId != null) {
@@ -268,7 +267,7 @@ public class ProductRepository {
             parameters.add(sellerId);
         }
         if (description != null && !description.isBlank()) {
-            sql += " AND description LIKE ?";
+            sql += " AND description ILIKE ?";
             parameters.add("%" + description + "%");
         }
         if (price != null) {
@@ -305,7 +304,7 @@ public class ProductRepository {
 
     public Long insert(Connection connection, Product product) throws SQLException {
         String sql = "INSERT INTO product (seller_id, category_id, title, description, price, stock_quantity, item_condition, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?)";
-        try (PreparedStatement statement = connection.prepareStatement(sql, PreparedStatement.RETURN_GENERATED_KEYS)) {
+        try (PreparedStatement statement = connection.prepareStatement(sql, new String[]{"product_id"})) {
             statement.setLong(1, product.getSellerId());
             statement.setLong(2, product.getCategoryId());
             statement.setString(3, product.getTitle());

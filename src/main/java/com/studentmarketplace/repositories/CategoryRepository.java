@@ -44,7 +44,7 @@ public class CategoryRepository {
         List<Object> parameters = new ArrayList<>();
 
         if (categoryName != null && !categoryName.isBlank()) {
-            sql += " AND category_name LIKE ?";
+            sql += " AND category_name ILIKE ?";
             parameters.add("%" + categoryName + "%");
         }
         if (parentCategoryId != null) {
@@ -56,7 +56,7 @@ public class CategoryRepository {
             parameters.add(status);
         }
         if (description != null && !description.isBlank()) {
-            sql += " AND description LIKE ?";
+            sql += " AND description ILIKE ?";
             parameters.add("%" + description + "%");
         }
 

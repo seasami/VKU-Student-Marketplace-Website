@@ -15,8 +15,6 @@ import com.studentmarketplace.utilities.PasswordUtil;
 import com.studentmarketplace.utilities.ValidationUtil;
 
 public class UserService {
-    private static final int DUPLICATE_KEY_ERROR = 1062;
-    private static final int REFERENCED_ROW_ERROR = 1451;
 
     private static final String admin = "ADMIN";
 
@@ -72,7 +70,7 @@ public class UserService {
         try {
             return repository.insert(connection, user);
         } catch (SQLException exception) {
-            if (exception.getErrorCode() == DUPLICATE_KEY_ERROR) {
+            if ("23505".equals(exception.getSQLState())) {
                 if (repository.findByUsername(user.getUsername()).isPresent()) {
                     throw new IllegalArgumentException("Tên người dùng đã tồn tại.", exception);
                 }
@@ -129,7 +127,7 @@ public class UserService {
                 return true;
             }
         } catch (SQLException exception) {
-            if (exception.getErrorCode() == REFERENCED_ROW_ERROR) {
+            if ("23503".equals(exception.getSQLState())) {
                 throw new IllegalStateException("Không thể xóa tài khoản vì tài khoản còn dữ liệu liên kết.", exception);
             }
             throw exception;

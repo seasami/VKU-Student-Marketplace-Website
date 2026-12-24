@@ -11,7 +11,7 @@ public class ModeratorRepository {
     public boolean createDefaultProfile(Connection connection, Long id) throws SQLException {
         try (var statement = connection.prepareStatement("""
                 INSERT INTO moderator (user_id)
-                SELECT user_id FROM user WHERE user_id = ? AND role = 'MODERATOR'
+                SELECT user_id FROM app_user WHERE user_id = ? AND role = 'MODERATOR'
                 """)) {
             statement.setLong(1, id);
             return statement.executeUpdate() == 1;

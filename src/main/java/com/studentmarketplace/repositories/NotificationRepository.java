@@ -21,14 +21,14 @@ public class NotificationRepository {
             CROSS JOIN viewer v
             LEFT JOIN order_notification_read r ON r.history_id = h.history_id AND r.user_id = v.user_id
             WHERE v.user_id IN (o.buyer_id, o.seller_id)
-              AND NOT (h.changed_by <=> v.user_id)
-              AND NOT (h.old_status <=> h.new_status)
+              AND NOT (h.changed_by IS NOT DISTINCT FROM v.user_id)
+              AND NOT (h.old_status IS NOT DISTINCT FROM h.new_status)
               AND h.new_status IN ('PENDING_SELLER', 'PENDING_PAYMENT', 'REJECTED', 'CANCELLED',
                                    'AWAITING_CONFIRMATION', 'COMPLETED', 'DISPUTED', 'EXPIRED')
             """;
 
     private static final String FEED = """
-            WITH viewer AS (SELECT CAST(? AS UNSIGNED) AS user_id),
+            WITH viewer AS (SELECT CAST(? AS BIGINT) AS user_id),
             events AS (
                 SELECT 'MESSAGE' AS kind, m.message_id AS event_id, m.conversation_id AS target_id,
                        p.title AS product, sender.username AS detail, m.sent_at AS created_at,
@@ -36,7 +36,7 @@ public class NotificationRepository {
                 FROM conversation c
                 JOIN message m ON m.conversation_id = c.conversation_id
                 JOIN product p ON p.product_id = c.product_id
-                JOIN user sender ON sender.user_id = m.sender_id
+                JOIN app_user sender ON sender.user_id = m.sender_id
                 CROSS JOIN viewer v
                 WHERE v.user_id IN (c.buyer_id, c.seller_id) AND m.sender_id <> v.user_id
                 UNION ALL
@@ -47,7 +47,7 @@ public class NotificationRepository {
                 SELECT 'NOTICE',n.notice_id,n.user_id,n.reason,n.title,n.created_at,n.read_at IS NULL
                 FROM moderation_notice n JOIN viewer v ON v.user_id=n.user_id
             )
-            SELECT events.*, SUM(unread) OVER () AS unread_count
+            SELECT events.*, SUM(unread::int) OVER () AS unread_count
             FROM events
             ORDER BY created_at DESC, kind, event_id DESC
             LIMIT 20
@@ -90,7 +90,7 @@ public class NotificationRepository {
     }
 
     private void markNotice(Connection c, Long actor, Long id) throws SQLException {
-        AdminRepositorySql.update(c,"UPDATE moderation_notice SET read_at=NOW() WHERE user_id=? AND read_at IS NULL AND (? IS NULL OR notice_id=?)",
+        AdminRepositorySql.update(c,"UPDATE moderation_notice SET read_at=NOW() WHERE user_id=? AND read_at IS NULL AND (CAST(? AS bigint) IS NULL OR notice_id=?)",
                 actor,id,id);
     }
 
@@ -105,9 +105,9 @@ public class NotificationRepository {
 
     private static void markMessagesRead(Connection connection, Long actor, Long id) throws SQLException {
         String sql = """
-                UPDATE message m JOIN conversation c ON c.conversation_id = m.conversation_id
-                SET m.read_at = CURRENT_TIMESTAMP
-                WHERE ? IN (c.buyer_id, c.seller_id) AND m.sender_id <> ? AND m.read_at IS NULL
+                UPDATE message m SET read_at = CURRENT_TIMESTAMP
+                FROM conversation c WHERE c.conversation_id = m.conversation_id
+                  AND ? IN (c.buyer_id, c.seller_id) AND m.sender_id <> ? AND m.read_at IS NULL
                 """ + (id == null ? "" : " AND m.message_id = ?");
         try (PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setLong(1, actor);
@@ -120,10 +120,10 @@ public class NotificationRepository {
     private static void markOrdersRead(Connection connection, Long actor, Long id) throws SQLException {
         String sql = """
                 INSERT INTO order_notification_read (history_id, user_id)
-                WITH viewer AS (SELECT CAST(? AS UNSIGNED) AS user_id)
+                WITH viewer AS (SELECT CAST(? AS BIGINT) AS user_id)
                 SELECT h.history_id, v.user_id
                 """ + ORDER_EVENTS + " AND r.history_id IS NULL " + (id == null ? "" : " AND h.history_id = ? ") + """
-                ON DUPLICATE KEY UPDATE read_at = order_notification_read.read_at
+                ON CONFLICT DO NOTHING
                 """;
         try (PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setLong(1, actor);

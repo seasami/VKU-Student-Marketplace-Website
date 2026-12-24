@@ -34,7 +34,7 @@ public class JdbcUtil {
     }
 
     public static LocalDateTime currentDatabaseTime(Connection connection) throws SQLException {
-        try (var statement = connection.prepareStatement("SELECT CURRENT_TIMESTAMP");
+        try (var statement = connection.prepareStatement("SELECT LOCALTIMESTAMP");
              var row = statement.executeQuery()) {
             row.next();
             return row.getObject(1, LocalDateTime.class);

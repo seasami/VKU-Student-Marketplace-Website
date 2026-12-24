@@ -20,7 +20,7 @@ public class MarketOrderRepository {
                 SELECT mo.*, p.title AS product_title, other.username AS counterparty,
                        r.review_id, r.hidden AS review_hidden, r.rating, r.comment, r.created_at AS reviewed_at
                 FROM market_order mo JOIN product p ON p.product_id = mo.product_id
-                JOIN user other ON other.user_id = IF(mo.buyer_id = ?, mo.seller_id, mo.buyer_id)
+                JOIN app_user other ON other.user_id = CASE WHEN mo.buyer_id = ? THEN mo.seller_id ELSE mo.buyer_id END
                 LEFT JOIN review r ON r.order_id = mo.order_id AND r.reviewer_id = ?
                 WHERE ? IN (mo.buyer_id, mo.seller_id)
                 """;
@@ -81,7 +81,7 @@ public class MarketOrderRepository {
                 SELECT p.product_id, ?, p.seller_id, ?, ?, p.price, p.price * ?
                 FROM product AS p
                 JOIN category c ON c.category_id = p.category_id AND c.status = 'ACTIVE'
-                JOIN user seller ON seller.user_id = p.seller_id AND seller.status = 'ACTIVE'
+                JOIN app_user seller ON seller.user_id = p.seller_id AND seller.status = 'ACTIVE'
                 WHERE p.product_id = ?
                   AND p.status = 'ACTIVE'
                   AND p.seller_id <> ?
@@ -129,11 +129,15 @@ public class MarketOrderRepository {
 
     public boolean expire(Connection connection, Long id) throws SQLException {
         try (var statement = connection.prepareStatement("""
-                UPDATE market_order mo JOIN product p ON p.product_id = mo.product_id
-                SET mo.status = 'EXPIRED',
-                    p.stock_quantity = p.stock_quantity + IF(mo.stock_reserved_on_accept, mo.quantity, 0)
-                WHERE mo.order_id = ? AND mo.status = 'PENDING_PAYMENT'
-                  AND mo.paid_at IS NULL AND mo.payment_due_at <= NOW()
+                WITH expired AS (
+                    UPDATE market_order SET status = 'EXPIRED'
+                    WHERE order_id = ? AND status = 'PENDING_PAYMENT'
+                      AND paid_at IS NULL AND payment_due_at <= NOW()
+                    RETURNING product_id, stock_reserved_on_accept, quantity
+                )
+                UPDATE product p SET stock_quantity = p.stock_quantity +
+                    CASE WHEN e.stock_reserved_on_accept THEN e.quantity ELSE 0 END
+                FROM expired e WHERE p.product_id = e.product_id
                 """)) {
             statement.setLong(1, id);
             return statement.executeUpdate() > 0;
@@ -142,24 +146,25 @@ public class MarketOrderRepository {
 
     public boolean acceptOrder(Connection connection, Long orderId, Long sellerId, int minutes) throws SQLException {
         String sql = """
-                UPDATE market_order AS mo
-                JOIN product AS p ON p.product_id = mo.product_id
-                SET mo.status = 'PENDING_PAYMENT',
-                    mo.accepted_at = CURRENT_TIMESTAMP,
-                    mo.payment_due_at = NOW() + INTERVAL ? MINUTE,
-                    mo.stock_reserved_on_accept = TRUE,
-                    p.stock_quantity = p.stock_quantity - mo.quantity
-                WHERE mo.order_id = ?
-                  AND mo.seller_id = ?
-                  AND mo.status = 'PENDING_SELLER'
-                  AND p.status = 'ACTIVE'
-                  AND EXISTS (SELECT 1 FROM category c WHERE c.category_id = p.category_id AND c.status = 'ACTIVE')
-                  AND p.stock_quantity >= mo.quantity
+                WITH eligible AS (
+                    SELECT mo.order_id, p.product_id, mo.quantity
+                    FROM market_order mo JOIN product p ON p.product_id = mo.product_id
+                    WHERE mo.order_id = ? AND mo.seller_id = ? AND mo.status = 'PENDING_SELLER'
+                      AND p.status = 'ACTIVE' AND p.stock_quantity >= mo.quantity
+                      AND EXISTS (SELECT 1 FROM category c WHERE c.category_id = p.category_id AND c.status = 'ACTIVE')
+                    FOR UPDATE OF mo, p
+                ), reserved AS (
+                    UPDATE product p SET stock_quantity = p.stock_quantity - e.quantity
+                    FROM eligible e WHERE p.product_id = e.product_id RETURNING e.order_id
+                )
+                UPDATE market_order SET status = 'PENDING_PAYMENT', accepted_at = CURRENT_TIMESTAMP,
+                    payment_due_at = NOW() + (? * INTERVAL '1 MINUTE'), stock_reserved_on_accept = TRUE
+                WHERE order_id IN (SELECT order_id FROM reserved)
                 """;
         try (PreparedStatement statement = connection.prepareStatement(sql)) {
-            statement.setInt(1, minutes);
-            statement.setLong(2, orderId);
-            statement.setLong(3, sellerId);
+            statement.setLong(1, orderId);
+            statement.setLong(2, sellerId);
+            statement.setInt(3, minutes);
             return statement.executeUpdate() > 0;
         }
     }
@@ -175,18 +180,16 @@ public class MarketOrderRepository {
 
     public boolean cancelOrder(Connection connection, Long orderId, Long actorId, String cancelReason) throws SQLException {
         String sql = """
-                UPDATE market_order AS mo
-                JOIN product AS p ON p.product_id = mo.product_id
-                SET mo.status = 'CANCELLED',
-                    mo.cancelled_at = CURRENT_TIMESTAMP,
-                    mo.cancel_reason = ?,
-                    p.stock_quantity = p.stock_quantity
-                        + CASE WHEN mo.stock_reserved_on_accept THEN mo.quantity ELSE 0 END
-                WHERE mo.order_id = ?
-                  AND ? IN (mo.buyer_id, mo.seller_id)
-                  AND mo.status IN ('PENDING_SELLER', 'PENDING_PAYMENT')
-                  AND mo.paid_at IS NULL
-                  AND mo.cancelled_at IS NULL
+                WITH cancelled AS (
+                    UPDATE market_order SET status = 'CANCELLED', cancelled_at = CURRENT_TIMESTAMP, cancel_reason = ?
+                    WHERE order_id = ? AND ? IN (buyer_id, seller_id)
+                      AND status IN ('PENDING_SELLER', 'PENDING_PAYMENT')
+                      AND paid_at IS NULL AND cancelled_at IS NULL
+                    RETURNING product_id, stock_reserved_on_accept, quantity
+                )
+                UPDATE product p SET stock_quantity = p.stock_quantity +
+                    CASE WHEN c.stock_reserved_on_accept THEN c.quantity ELSE 0 END
+                FROM cancelled c WHERE p.product_id = c.product_id
                 """;
         try (PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setString(1, cancelReason);
@@ -241,7 +244,7 @@ public class MarketOrderRepository {
     public int simulatePayment(Connection connection, Long id, Long buyerId) throws SQLException {
         String sql = """
                 UPDATE market_order
-                SET status = IF(payment_method = 'COD', 'PAID_COD', 'PAID_BANK_TRANSFER'), paid_at = CURRENT_TIMESTAMP
+                SET status = CASE WHEN payment_method = 'COD' THEN 'PAID_COD' ELSE 'PAID_BANK_TRANSFER' END, paid_at = CURRENT_TIMESTAMP
                 WHERE order_id = ? AND buyer_id = ? AND status = 'PENDING_PAYMENT' AND paid_at IS NULL AND payment_due_at > NOW()
                 """;
         try (PreparedStatement statement = connection.prepareStatement(sql)) {

@@ -41,7 +41,7 @@ public class WithdrawalRequestRepository {
     }
 
     public List<WithdrawalRequest> findByStatus(String status) throws SQLException {
-        String sql = "SELECT * FROM withdrawal_request WHERE (? IS NULL OR status = ?) ORDER BY requested_at DESC, withdrawal_id DESC";
+        String sql = "SELECT * FROM withdrawal_request WHERE (CAST(? AS text) IS NULL OR status = ?) ORDER BY requested_at DESC, withdrawal_id DESC";
         List<WithdrawalRequest> withdrawalRequests = new ArrayList<>();
         try (Connection connection = DatabaseConnection.getConnection();
              PreparedStatement statement = connection.prepareStatement(sql)) {

@@ -56,7 +56,7 @@ public class PaymentCodeRepository {
     public void invalidatePending(Connection connection, Long orderId) throws SQLException {
         String sql = """
                 UPDATE payment_code
-                SET status = IF(expires_at <= CURRENT_TIMESTAMP, 'EXPIRED', 'CANCELLED')
+                SET status = CASE WHEN expires_at <= CURRENT_TIMESTAMP THEN 'EXPIRED' ELSE 'CANCELLED' END
                 WHERE order_id = ? AND status = 'PENDING'
                 """;
         try (PreparedStatement statement = connection.prepareStatement(sql)) {

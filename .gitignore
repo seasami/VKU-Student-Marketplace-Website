@@ -11,3 +11,11 @@
 AGENTS.md
 
 /.env.hybrid
+
+# Local credentials and certificates
+.env*
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks

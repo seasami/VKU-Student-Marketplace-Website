@@ -26,8 +26,8 @@ public class AvatarRepository {
 
     public void save(Long userId, byte[] image) throws SQLException {
         String sql = """
-                INSERT INTO user_avatar (user_id, image_data) VALUES (?, ?) AS uploaded
-                ON DUPLICATE KEY UPDATE image_data = uploaded.image_data
+                INSERT INTO user_avatar (user_id, image_data) VALUES (?, ?)
+                ON CONFLICT (user_id) DO UPDATE SET image_data = EXCLUDED.image_data
                 """;
         try (var connection = DatabaseConnection.getConnection();
              var statement = connection.prepareStatement(sql)) {

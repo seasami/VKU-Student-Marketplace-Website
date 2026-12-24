@@ -16,7 +16,7 @@ public class WalletTransactionRepository {
     public record Balance(BigDecimal available, BigDecimal held) {}
 
     public void lockSeller(Connection connection, Long seller) throws SQLException {
-        try (PreparedStatement statement = connection.prepareStatement("SELECT user_id FROM user WHERE user_id = ? FOR UPDATE")) {
+        try (PreparedStatement statement = connection.prepareStatement("SELECT user_id FROM app_user WHERE user_id = ? FOR UPDATE")) {
             statement.setLong(1, seller);
             try (ResultSet row = statement.executeQuery()) {
                 if (!row.next()) throw new SQLException("Không tìm thấy chủ ví.");

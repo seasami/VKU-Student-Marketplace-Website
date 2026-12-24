@@ -44,9 +44,9 @@ public class SupportTicketRepository {
 
     public List<SupportTicket> findByStatus(String status) throws SQLException {
         String sql = """
-                SELECT * FROM support_ticket WHERE (? IS NULL OR status = ?)
-                ORDER BY FIELD(status, 'OPEN', 'IN_PROGRESS', 'RESOLVED', 'CLOSED'),
-                         FIELD(priority, 'URGENT', 'HIGH', 'NORMAL', 'LOW'), updated_at DESC, ticket_id DESC
+                SELECT * FROM support_ticket WHERE (CAST(? AS text) IS NULL OR status = ?)
+                ORDER BY array_position(ARRAY['OPEN', 'IN_PROGRESS', 'RESOLVED', 'CLOSED'], status::text),
+                         array_position(ARRAY['URGENT', 'HIGH', 'NORMAL', 'LOW'], priority::text), updated_at DESC, ticket_id DESC
                 """;
         List<SupportTicket> tickets = new ArrayList<>();
         try (Connection connection = DatabaseConnection.getConnection();

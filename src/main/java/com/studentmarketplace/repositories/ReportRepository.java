@@ -22,14 +22,14 @@ public class ReportRepository {
                            CONCAT(target_review.rating, '/5 sao',
                                COALESCE(CONCAT(' · ', target_review.comment), ''))) AS target_name
                 FROM report r
-                JOIN user reporter ON reporter.user_id = r.reporter_id
-                LEFT JOIN user handler ON handler.user_id = r.handled_by
-                LEFT JOIN user target_user ON target_user.user_id = r.target_user_id
+                JOIN app_user reporter ON reporter.user_id = r.reporter_id
+                LEFT JOIN app_user handler ON handler.user_id = r.handled_by
+                LEFT JOIN app_user target_user ON target_user.user_id = r.target_user_id
                 LEFT JOIN product ON product.product_id = r.target_product_id
                 LEFT JOIN message target_message ON target_message.message_id = r.target_message_id
                 LEFT JOIN review target_review ON target_review.review_id = r.target_review_id
-                WHERE (? IS NULL OR r.status = ?)
-                ORDER BY FIELD(r.status, 'PENDING', 'IN_PROGRESS', 'RESOLVED', 'DISMISSED'), r.created_at DESC, r.report_id DESC
+                WHERE (CAST(? AS text) IS NULL OR r.status = ?)
+                ORDER BY array_position(ARRAY['PENDING', 'IN_PROGRESS', 'RESOLVED', 'DISMISSED'], r.status::text), r.created_at DESC, r.report_id DESC
                 """;
         List<ModerationReport> reports = new ArrayList<>();
         try (Connection connection = DatabaseConnection.getConnection();

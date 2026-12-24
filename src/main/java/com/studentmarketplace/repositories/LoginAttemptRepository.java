@@ -10,7 +10,7 @@ public class LoginAttemptRepository {
     public Counter lock(Connection connection, String key) throws SQLException {
         try (var insert = connection.prepareStatement("""
                 INSERT INTO login_attempt(attempt_key) VALUES (?)
-                ON DUPLICATE KEY UPDATE attempt_key = attempt_key
+                ON CONFLICT DO NOTHING
                 """)) {
             insert.setString(1, key);
             insert.executeUpdate();

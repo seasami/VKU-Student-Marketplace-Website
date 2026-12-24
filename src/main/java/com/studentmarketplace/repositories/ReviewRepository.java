@@ -21,8 +21,8 @@ public class ReviewRepository {
                        ROUND(AVG(r.rating) OVER (), 1) AS average_rating, COUNT(*) OVER () AS total
                 FROM review r
                 JOIN market_order o ON o.order_id = r.order_id AND o.status = 'COMPLETED'
-                JOIN user buyer ON buyer.user_id = o.buyer_id
-                JOIN user seller ON seller.user_id = o.seller_id AND seller.status = 'ACTIVE'
+                JOIN app_user buyer ON buyer.user_id = o.buyer_id
+                JOIN app_user seller ON seller.user_id = o.seller_id AND seller.status = 'ACTIVE'
                 WHERE o.seller_id = ? AND r.reviewer_id = o.buyer_id
                   AND r.reviewee_id = o.seller_id AND r.hidden = FALSE
                 ORDER BY r.created_at DESC, r.review_id DESC
@@ -90,7 +90,7 @@ public class ReviewRepository {
                 SELECT mo.order_id, mo.buyer_id, mo.seller_id, ?, CASE WHEN mo.buyer_id = ? THEN mo.seller_id ELSE mo.buyer_id END, ?, ?
                 FROM market_order AS mo WHERE mo.order_id = ? AND mo.status = 'COMPLETED' AND ? IN (mo.buyer_id, mo.seller_id)
                 """;
-        try (PreparedStatement statement = connection.prepareStatement(sql, PreparedStatement.RETURN_GENERATED_KEYS)) {
+        try (PreparedStatement statement = connection.prepareStatement(sql, new String[]{"review_id"})) {
             statement.setLong(1, review.getReviewerId());
             statement.setLong(2, review.getReviewerId());
             statement.setInt(3, review.getRating());

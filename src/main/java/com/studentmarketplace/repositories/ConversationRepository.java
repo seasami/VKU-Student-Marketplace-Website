@@ -25,7 +25,7 @@ public class ConversationRepository {
                          AND m.sender_id <> ? AND m.read_at IS NULL) AS unread_count
             FROM conversation c
             JOIN product p ON p.product_id = c.product_id
-            JOIN user other ON other.user_id = CASE WHEN c.buyer_id = ? THEN c.seller_id ELSE c.buyer_id END
+            JOIN app_user other ON other.user_id = CASE WHEN c.buyer_id = ? THEN c.seller_id ELSE c.buyer_id END
             LEFT JOIN message last_msg ON last_msg.message_id=(
                 SELECT m.message_id FROM message m WHERE m.conversation_id=c.conversation_id
                 ORDER BY m.sent_at DESC,m.message_id DESC LIMIT 1)
@@ -71,7 +71,7 @@ public class ConversationRepository {
             throws SQLException {
         String sql = """
                 INSERT INTO conversation (product_id, buyer_id, seller_id, order_id) VALUES (?, ?, ?, ?)
-                ON DUPLICATE KEY UPDATE order_id = COALESCE(conversation.order_id, ?)
+                ON CONFLICT (product_id,buyer_id,seller_id) DO UPDATE SET order_id = COALESCE(conversation.order_id, ?)
                 """;
         try (PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setLong(1, productId);

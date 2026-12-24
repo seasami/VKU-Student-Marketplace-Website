@@ -18,7 +18,7 @@ public class FavoriteRepository {
                 FROM favorite f
                 JOIN product p ON p.product_id = f.product_id
                 JOIN category c ON c.category_id = p.category_id
-                JOIN user seller ON seller.user_id = p.seller_id
+                JOIN app_user seller ON seller.user_id = p.seller_id
                 LEFT JOIN product_image cover ON cover.image_id = (
                     SELECT i.image_id FROM product_image i WHERE i.product_id = p.product_id
                     ORDER BY i.sort_order, i.image_id LIMIT 1
@@ -57,9 +57,9 @@ public class FavoriteRepository {
                 INSERT INTO favorite(user_id, product_id)
                 SELECT ?, p.product_id FROM product p
                 JOIN category c ON c.category_id = p.category_id AND c.status = 'ACTIVE'
-                JOIN user seller ON seller.user_id = p.seller_id AND seller.status = 'ACTIVE'
+                JOIN app_user seller ON seller.user_id = p.seller_id AND seller.status = 'ACTIVE'
                 WHERE p.product_id = ? AND p.status = 'ACTIVE' AND p.stock_quantity > 0
-                ON DUPLICATE KEY UPDATE created_at = favorite.created_at
+                ON CONFLICT DO NOTHING
                 """;
         try (Connection connection = DatabaseConnection.getConnection();
              PreparedStatement statement = connection.prepareStatement(sql)) {

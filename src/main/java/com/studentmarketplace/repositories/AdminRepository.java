@@ -13,7 +13,7 @@ import com.studentmarketplace.models.Admin;
 public class AdminRepository {
 
     public Optional<Admin> findById(Long id) throws SQLException {
-        String sql = "SELECT * FROM user INNER JOIN admin ON user.user_id = admin.user_id WHERE user.user_id = ?";
+        String sql = "SELECT * FROM app_user INNER JOIN admin ON app_user.user_id = admin.user_id WHERE app_user.user_id = ?";
         try (Connection connection = DatabaseConnection.getConnection();
              PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setLong(1, id);
@@ -27,15 +27,15 @@ public class AdminRepository {
     }
 
     public List<Admin> search(String fullName, String adminCode, String gender, String phone, String department) throws SQLException {
-        String sql = "SELECT * FROM user INNER JOIN admin ON user.user_id = admin.user_id WHERE 1=1";
+        String sql = "SELECT * FROM app_user INNER JOIN admin ON app_user.user_id = admin.user_id WHERE 1=1";
         List<Object> parameters = new ArrayList<>();
 
         if (fullName != null && !fullName.isBlank()) {
-            sql += " AND admin.fullname LIKE ?";
+            sql += " AND admin.fullname ILIKE ?";
             parameters.add("%" + fullName + "%");
         }
         if (adminCode != null && !adminCode.isBlank()) {
-            sql += " AND admin.admin_code LIKE ?";
+            sql += " AND admin.admin_code ILIKE ?";
             parameters.add("%" + adminCode + "%");
         }
         if (gender != null && !gender.isBlank()) {
@@ -43,11 +43,11 @@ public class AdminRepository {
             parameters.add(gender);
         }
         if (phone != null && !phone.isBlank()) {
-            sql += " AND admin.phone LIKE ?";
+            sql += " AND admin.phone ILIKE ?";
             parameters.add("%" + phone + "%");
         }
         if (department != null && !department.isBlank()) {
-            sql += " AND admin.department LIKE ?";
+            sql += " AND admin.department ILIKE ?";
             parameters.add("%" + department + "%");
         }
 
@@ -71,7 +71,7 @@ public class AdminRepository {
     public boolean createDefaultProfile(Connection connection, Long userId) throws SQLException {
         String sql = """
                 INSERT INTO admin (user_id, gender)
-                SELECT user_id, NULL FROM user WHERE user_id = ? AND role = 'ADMIN'
+                SELECT user_id, NULL FROM app_user WHERE user_id = ? AND role = 'ADMIN'
                 """;
         try (PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setLong(1, userId);
@@ -83,7 +83,7 @@ public class AdminRepository {
         String sql = """
                 INSERT INTO admin (user_id, fullname, gender, dob, admin_code, department, phone)
                 SELECT u.user_id, ?, ?, ?, ?, ?, ?
-                FROM user AS u
+                FROM app_user AS u
                 WHERE u.user_id = ? AND u.role = 'ADMIN'
                 """;
         try (Connection connection = DatabaseConnection.getConnection();

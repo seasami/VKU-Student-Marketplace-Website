@@ -13,7 +13,7 @@ import com.studentmarketplace.models.Student;
 public class StudentRepository {
 
     public Optional<Student> findById(Long id) throws SQLException {
-        String sql = "SELECT * FROM user INNER JOIN student ON user.user_id = student.user_id WHERE user.user_id = ?";
+        String sql = "SELECT * FROM app_user INNER JOIN student ON app_user.user_id = student.user_id WHERE app_user.user_id = ?";
         try (Connection connection = DatabaseConnection.getConnection();
              PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setLong(1, id);
@@ -27,15 +27,15 @@ public class StudentRepository {
     }
 
     public List<Student> search(String fullName, String studentCode, String gender, String phone, String faculty, String major) throws SQLException {
-        String sql = "SELECT * FROM user INNER JOIN student ON user.user_id = student.user_id WHERE 1=1";
+        String sql = "SELECT * FROM app_user INNER JOIN student ON app_user.user_id = student.user_id WHERE 1=1";
         List<Object> parameters = new ArrayList<>();
 
         if (fullName != null && !fullName.isBlank()) {
-            sql += " AND student.fullname LIKE ?";
+            sql += " AND student.fullname ILIKE ?";
             parameters.add("%" + fullName + "%");
         }
         if (studentCode != null && !studentCode.isEmpty()) {
-            sql += " AND student.student_code LIKE ?";
+            sql += " AND student.student_code ILIKE ?";
             parameters.add("%" + studentCode + "%");
         }
         if (gender != null && !gender.isEmpty()) {
@@ -43,15 +43,15 @@ public class StudentRepository {
             parameters.add(gender);
         }
         if (phone != null && !phone.isEmpty()) {
-            sql += " AND student.phone LIKE ?";
+            sql += " AND student.phone ILIKE ?";
             parameters.add("%" + phone + "%");
         }
         if (faculty != null && !faculty.isBlank()) {
-            sql += " AND student.faculty LIKE ?";
+            sql += " AND student.faculty ILIKE ?";
             parameters.add("%" + faculty + "%");
         }
         if (major != null && !major.isBlank()) {
-            sql += " AND student.major LIKE ?";
+            sql += " AND student.major ILIKE ?";
             parameters.add("%" + major + "%");
         }
 
@@ -82,7 +82,7 @@ public class StudentRepository {
         String sql = """
                 INSERT INTO student (user_id, fullname, gender, dob, student_code, faculty, major, phone, bio)
                 SELECT u.user_id, ?, ?, ?, ?, ?, ?, ?, ?
-                FROM user AS u
+                FROM app_user AS u
                 WHERE u.user_id = ? AND u.role = 'STUDENT'
                 """;
         try (PreparedStatement statement = connection.prepareStatement(sql)) {

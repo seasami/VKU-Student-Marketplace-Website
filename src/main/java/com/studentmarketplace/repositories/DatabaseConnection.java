@@ -1,13 +1,13 @@
 package com.studentmarketplace.repositories;
 
 import java.sql.Connection;
-import java.sql.DriverManager;
+import com.zaxxer.hikari.HikariDataSource;
 import java.sql.SQLException;
 
 public final class DatabaseConnection {
     private static final String DEFAULT_URL =
-            "jdbc:mysql://localhost:3306/marketplace?useSSL=false&serverTimezone=UTC";
-    private static final String DEFAULT_USERNAME = "root";
+            "jdbc:postgresql://localhost:5432/marketplace";
+    private static final String DEFAULT_USERNAME = "postgres";
     private static final String DEFAULT_PASSWORD = "";
 
     private DatabaseConnection() {}
@@ -18,17 +18,29 @@ public final class DatabaseConnection {
                 throw new IllegalStateException(name);
             }
         }
-        if ("root".equalsIgnoreCase(System.getenv("DB_USER").strip())) {
+        String user = System.getenv("DB_USER").strip();
+        if ("postgres".equalsIgnoreCase(user) || "avnadmin".equalsIgnoreCase(user)) {
             throw new IllegalStateException("DB_USER");
         }
     }
 
-    public static Connection getConnection() throws SQLException {
-        String url = getEnvironmentValue("DB_URL", DEFAULT_URL);
-        String username = getEnvironmentValue("DB_USER", DEFAULT_USERNAME);
-        String password = System.getenv().getOrDefault("DB_PASSWORD", DEFAULT_PASSWORD);
+    private static final class Pool {
+        static final HikariDataSource SOURCE = create();
 
-        return DriverManager.getConnection(url, username, password);
+        private static HikariDataSource create() {
+            var source = new HikariDataSource();
+            source.setJdbcUrl(getEnvironmentValue("DB_URL", DEFAULT_URL));
+            source.setUsername(getEnvironmentValue("DB_USER", DEFAULT_USERNAME));
+            source.setPassword(System.getenv().getOrDefault("DB_PASSWORD", DEFAULT_PASSWORD));
+            source.setMaximumPoolSize(Integer.parseInt(getEnvironmentValue("DB_POOL_SIZE", "4")));
+            source.setMinimumIdle(0);
+            Runtime.getRuntime().addShutdownHook(new Thread(source::close));
+            return source;
+        }
+    }
+
+    public static Connection getConnection() throws SQLException {
+        return Pool.SOURCE.getConnection();
     }
 
     private static String getEnvironmentValue(String name, String defaultValue) {
